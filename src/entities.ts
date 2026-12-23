@@ -125,6 +125,12 @@ export class Sheepdog {
   public breed: DogBreedConfig = DOG_BREEDS[0];
   public kennelState: 'active' | 'going_to_kennel' | 'sleeping' = 'active';
   public isSitting = false;
+  public isHit = false;
+  public hitTimer = 0;
+
+  private readonly angelGroup = new THREE.Group();
+  private readonly angelLeftWing: THREE.Mesh;
+  private readonly angelRightWing: THREE.Mesh;
 
   private readonly legs: THREE.Mesh[] = [];
   private readonly tail: THREE.Mesh | null = null;
@@ -237,6 +243,29 @@ export class Sheepdog {
 
     // Soft AO contact shadow underneath the dog
     this.group.add(createContactShadowMesh(0.76));
+
+    // Cute glowing Dog Angel spirit (rises upward with golden halo & flapping wings if hit by tractor)
+    const spiritMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.78 });
+    const haloMat = new THREE.MeshBasicMaterial({ color: '#ffd84d', transparent: true, opacity: 0.92 });
+    const sBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.34, 6, 8), spiritMat);
+    sBody.rotation.x = Math.PI / 2;
+    this.angelGroup.add(sBody);
+    const sHead = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), spiritMat);
+    sHead.position.set(0, 0.16, 0.24);
+    this.angelGroup.add(sHead);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.025, 6, 16), haloMat);
+    halo.rotation.x = Math.PI / 2;
+    halo.position.set(0, 0.42, 0.24);
+    this.angelGroup.add(halo);
+    const wGeo = new THREE.BoxGeometry(0.42, 0.04, 0.22);
+    this.angelLeftWing = new THREE.Mesh(wGeo, spiritMat);
+    this.angelLeftWing.position.set(-0.26, 0.12, 0);
+    this.angelGroup.add(this.angelLeftWing);
+    this.angelRightWing = new THREE.Mesh(wGeo, spiritMat);
+    this.angelRightWing.position.set(0.26, 0.12, 0);
+    this.angelGroup.add(this.angelRightWing);
+    this.angelGroup.visible = false;
+    scene.add(this.angelGroup);
 
     this.group.scale.setScalar(0.92);
     scene.add(this.group);
@@ -354,13 +383,44 @@ export class Sheepdog {
     }
   }
 
+  public triggerHitByTractor(): void {
+    this.isHit = true;
+    this.hitTimer = 0;
+    this.vel.set(0, 0);
+    this.cursorRing.visible = false;
+    const y = getTerrainHeight(this.pos.x, this.pos.y);
+    this.angelGroup.position.set(this.pos.x, y + 0.65, this.pos.y);
+    this.angelGroup.rotation.y = this.heading;
+    this.angelGroup.visible = true;
+  }
+
+  public updateHitAnimation(dt: number): void {
+    if (!this.isHit) return;
+    this.hitTimer += dt;
+    // Dog topples gently onto its side
+    this.visualRoot.rotation.z = THREE.MathUtils.lerp(this.visualRoot.rotation.z, Math.PI / 2, Math.min(1, dt * 8));
+    this.visualRoot.position.y = THREE.MathUtils.lerp(this.visualRoot.position.y, -0.18, Math.min(1, dt * 8));
+
+    // Dog Angel floats up into the sky flapping its wings
+    this.angelGroup.position.y += dt * 2.8;
+    this.angelGroup.position.x = this.pos.x + Math.sin(this.hitTimer * 3.5) * 0.25;
+    const flap = Math.sin(this.hitTimer * 14) * 0.65;
+    this.angelLeftWing.rotation.z = flap;
+    this.angelRightWing.rotation.z = -flap;
+  }
+
   public reset(x: number, z: number): void {
     this.pos.set(x, z);
     this.vel.set(0, 0);
     this.barkTimer = 0;
     this.barkCooldown = 0;
     this.kennelState = 'active';
+    this.isHit = false;
+    this.hitTimer = 0;
     this.visualRoot.visible = true;
+    this.visualRoot.rotation.z = 0;
+    this.visualRoot.position.y = 0;
+    this.angelGroup.visible = false;
     this.syncTransform(0);
   }
 

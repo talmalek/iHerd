@@ -23,6 +23,7 @@ export interface StaticProps {
   staticWalls: WallSegment[];
   obstacles: CircleObstacle[];
   tractorPos: THREE.Vector2 | null;
+  tractorStopped: boolean;
   applyTreeModel: (asset: LoadedModelAsset) => void;
   update: (dt: number) => void;
 }
@@ -569,11 +570,13 @@ export function createStaticEnvironment(scene: THREE.Scene): StaticProps {
   };
 
   const tractorVec = new THREE.Vector2();
+  let tractorTime = 0;
   const staticPropsObj: StaticProps = {
     windmills,
     staticWalls,
     obstacles,
     tractorPos: null,
+    tractorStopped: false,
     applyTreeModel: (asset: LoadedModelAsset) => {
       treesGroup.clear();
       for (const [tx, tz, sc] of treeDefs) {
@@ -589,7 +592,10 @@ export function createStaticEnvironment(scene: THREE.Scene): StaticProps {
       windmills[1].rotation.z -= dt * 0.65;
 
       // Vintage farmer tractor drives slowly (~30% speed: 42s traverse) right -> left along PATH_CURVE
-      const truckCycle = ambientTime % 54;
+      if (!staticPropsObj.tractorStopped) {
+        tractorTime += dt;
+      }
+      const truckCycle = tractorTime % 54;
       if (truckCycle < 42) {
         const t = 1 - truckCycle / 42;
         const pos = PATH_CURVE.getPointAt(THREE.MathUtils.clamp(t, 0.01, 0.99));

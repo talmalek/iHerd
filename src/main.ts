@@ -147,6 +147,7 @@ let flock: Sheep[] = [];
 let flockGroup: THREE.Group | null = null;
 
 let isPlaying = false;
+let isDyingAnim = false;
 let dogFollowsMouse = true;
 let elapsedSec = 0;
 let nextBaaTime = 4.5;
@@ -209,6 +210,8 @@ function loadLevel(index: number): void {
 
   dog.reset(currentLevel.dogStart[0], currentLevel.dogStart[1]);
   mouseTarget.set(currentLevel.dogStart[0], currentLevel.dogStart[1]);
+  staticEnv.tractorStopped = false;
+  isDyingAnim = false;
 
   elapsedSec = 0;
   hudLevel.textContent = `${currentLevel.level}`;
@@ -535,9 +538,14 @@ function animate(): void {
       },
     );
 
-    // Game over if the tractor runs over the sheepdog on the dirt road
+    // Trigger tractor hit + dog angel ascending animation if tractor hits the active dog
     if (staticEnv.tractorPos && dog.kennelState === 'active' && dog.pos.distanceTo(staticEnv.tractorPos) < 1.35) {
-      showGameOverDialog();
+      isPlaying = false;
+      isDyingAnim = true;
+      staticEnv.tractorStopped = true;
+      sound.stopMusic();
+      setDogTracking(false);
+      dog.triggerHitByTractor();
     }
 
     hudHerded.textContent = `${herded} / ${flock.length}`;
@@ -550,6 +558,12 @@ function animate(): void {
 
     if (herded === flock.length && flock.length > 0) {
       showVictoryDialog();
+    }
+  } else if (isDyingAnim) {
+    dog.updateHitAnimation(dt);
+    if (dog.hitTimer >= 2.2) {
+      isDyingAnim = false;
+      showGameOverDialog();
     }
   }
 
