@@ -149,7 +149,7 @@ let flockGroup: THREE.Group | null = null;
 let isPlaying = false;
 let dogFollowsMouse = true;
 let elapsedSec = 0;
-let lastBaaTime = 0;
+let nextBaaTime = 4.5;
 
 function setDogTracking(active: boolean): void {
   dogFollowsMouse = active;
@@ -542,9 +542,9 @@ function animate(): void {
 
     hudHerded.textContent = `${herded} / ${flock.length}`;
 
-    // Natural periodic ambient sheep flock chatter
-    if (totalTime - lastBaaTime > 7.5) {
-      lastBaaTime = totalTime;
+    // Natural sporadic ambient sheep sounds (randomized 6-14s interval)
+    if (totalTime >= nextBaaTime) {
+      nextBaaTime = totalTime + 6.5 + Math.random() * 7.5;
       sound.playBaa();
     }
 

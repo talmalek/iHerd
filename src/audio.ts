@@ -2,7 +2,8 @@ export class SoundManager {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private readonly barkAudio: HTMLAudioElement;
-  private readonly baaAudio: HTMLAudioElement;
+  private readonly baaAudios: HTMLAudioElement[];
+  private lastBaaIdx = -1;
   private musicTimer: number | null = null;
   private musicStep = 0;
 
@@ -18,9 +19,12 @@ export class SoundManager {
     this.barkAudio.preload = 'auto';
     this.barkAudio.volume = 1.0;
 
-    this.baaAudio = new Audio('./baa.wav');
-    this.baaAudio.preload = 'auto';
-    this.baaAudio.volume = 0.75;
+    this.baaAudios = ['./baa1.wav', './baa2.wav', './baa3.wav'].map((src) => {
+      const a = new Audio(src);
+      a.preload = 'auto';
+      a.volume = 0.62;
+      return a;
+    });
   }
 
   public startMusic(): void {
@@ -83,20 +87,22 @@ export class SoundManager {
 
   public unlock(): void {
     if (!this.enabled) return;
-    // Unlock HTML5 baaAudio during user gesture so ambient flock playback works in all browsers
-    if (this.baaAudio.paused && this.baaAudio.currentTime === 0) {
-      const prevVol = this.baaAudio.volume;
-      this.baaAudio.volume = 0;
-      void this.baaAudio
-        .play()
-        .then(() => {
-          this.baaAudio.pause();
-          this.baaAudio.currentTime = 0;
-          this.baaAudio.volume = prevVol;
-        })
-        .catch(() => {
-          this.baaAudio.volume = prevVol;
-        });
+    // Unlock HTML5 sheep audio clips during user gesture
+    for (const a of this.baaAudios) {
+      if (a.paused && a.currentTime === 0) {
+        const prevVol = a.volume;
+        a.volume = 0;
+        void a
+          .play()
+          .then(() => {
+            a.pause();
+            a.currentTime = 0;
+            a.volume = prevVol;
+          })
+          .catch(() => {
+            a.volume = prevVol;
+          });
+      }
     }
     if (!this.ctx) {
       const AudioCtx =
@@ -154,10 +160,16 @@ export class SoundManager {
   }
 
   public playBaa(): void {
-    if (!this.sfxEnabled) return;
-    this.baaAudio.currentTime = 0;
-    this.baaAudio.playbackRate = 0.92 + Math.random() * 0.16;
-    void this.baaAudio.play().catch(() => {});
+    if (!this.sfxEnabled || this.baaAudios.length === 0) return;
+    let idx = Math.floor(Math.random() * this.baaAudios.length);
+    if (idx === this.lastBaaIdx && this.baaAudios.length > 1) {
+      idx = (idx + 1) % this.baaAudios.length;
+    }
+    this.lastBaaIdx = idx;
+    const clip = this.baaAudios[idx];
+    clip.currentTime = 0;
+    clip.playbackRate = 0.94 + Math.random() * 0.12;
+    void clip.play().catch(() => {});
   }
 
   public playPenChime(): void {
