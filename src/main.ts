@@ -29,6 +29,7 @@ const btnReset = document.getElementById('btn-reset') as HTMLButtonElement;
 const btnFullscreen = document.getElementById('btn-fullscreen') as HTMLButtonElement;
 const btnExit = document.getElementById('btn-exit') as HTMLButtonElement;
 
+const splashScreen = document.getElementById('splash-screen') as HTMLElement;
 const dialog = document.getElementById('game-dialog') as HTMLDialogElement;
 const dialogBadge = document.getElementById('dialog-badge')!;
 const dialogTitle = document.getElementById('dialog-title')!;
@@ -249,7 +250,7 @@ function renderDogPicker(): void {
 
 function showIntroDialog(): void {
   isPlaying = false;
-  dialogBadge.textContent = 'iHerd';
+  dialogBadge.textContent = 'iHerd™';
   dialogTitle.textContent = `Level ${currentLevel.level}: ${currentLevel.title}`;
   dialogBody.textContent =
     'Choose your sheepdog below, then guide it with the mouse to herd every sheep into the enclosed pen.';
@@ -482,12 +483,20 @@ btnFullscreen.addEventListener('click', () => {
   }
 });
 
+function showSplashScreen(): void {
+  if (dialog.open) dialog.close();
+  splashScreen.hidden = false;
+  requestAnimationFrame(() => {
+    splashScreen.classList.remove('is-hiding');
+  });
+}
+
 btnExit.addEventListener('click', () => {
   isPlaying = false;
   sound.stopMusic();
   setDogTracking(false);
   loadLevel(0);
-  showIntroDialog();
+  showSplashScreen();
 });
 
 window.addEventListener('resize', () => {
@@ -500,7 +509,11 @@ window.addEventListener('resize', () => {
 
 // Initialize
 loadLevel(0);
-showIntroDialog();
+
+export function openMainMenu(): void {
+  sound.unlock();
+  showIntroDialog();
+}
 
 // Main Loop
 const clock = new THREE.Clock();

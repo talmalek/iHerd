@@ -3,10 +3,67 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>iHerd</title>
+    <meta
+      name="description"
+      content="iHerd™ by Tal Malek — a charming 3D sheepdog herding game. Choose your shepherd dog and guide the flock home."
+    />
+    <title>iHerd™</title>
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="apple-touch-icon" href="./favicon.png" />
+    <link rel="preload" as="image" href="./splash.webp" fetchpriority="high" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <!-- Standalone Initial Splash Screen -->
+    <section id="splash-screen" class="splash-screen" aria-label="iHerd™ Splash Screen">
+      <div class="splash-stage">
+        <div class="splash-frame">
+          <img
+            class="splash-hero"
+            src="./splash.webp"
+            alt="iHerd™ by Tal Malek"
+            fetchpriority="high"
+            width="1376"
+            height="768"
+          />
+        </div>
+        <button id="btn-start-playing" class="btn-bone btn-start-playing" type="button" aria-label="Start Playing">
+            <svg class="btn-bone__svg" viewBox="0 0 320 104" aria-hidden="true">
+              <defs>
+                <linearGradient id="bone-fill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#fffdf7" />
+                  <stop offset="58%" stop-color="#f7ecd2" />
+                  <stop offset="100%" stop-color="#e3cba0" />
+                </linearGradient>
+              </defs>
+              <!-- 3D bottom shadow lip -->
+              <path
+                d="M52,32 C34,14 8,24 12,48 C14,56 18,60 22,63 C16,66 12,72 12,80 C12,96 34,104 52,88 C62,79 74,78 90,78 L230,78 C246,78 258,79 268,88 C286,104 308,96 308,80 C308,72 304,66 298,63 C302,60 306,56 308,48 C312,24 286,14 268,32 C258,41 246,42 230,42 L90,42 C74,42 62,41 52,32 Z"
+                fill="#4d2b11"
+                transform="translate(0, 6)"
+              />
+              <!-- Main glossy bone body -->
+              <path
+                d="M52,24 C34,6 8,16 12,40 C14,48 18,52 22,55 C16,58 12,64 12,72 C12,88 34,96 52,80 C62,71 74,70 90,70 L230,70 C246,70 258,71 268,80 C286,96 308,88 308,72 C308,64 304,58 298,55 C302,52 306,48 308,40 C312,16 286,6 268,24 C258,33 246,34 230,34 L90,34 C74,34 62,33 52,24 Z"
+                fill="url(#bone-fill)"
+                stroke="#6b3f1c"
+                stroke-width="5.5"
+                stroke-linejoin="round"
+              />
+              <!-- Specular highlight -->
+              <path
+                d="M84,41 L236,41"
+                stroke="#ffffff"
+                stroke-width="6"
+                stroke-linecap="round"
+                opacity="0.72"
+              />
+            </svg>
+        <span class="btn-bone__label">▶ Start Playing</span>
+        </button>
+      </div>
+    </section>
+
     <div id="canvas-container"></div>
 
     <!-- Top-Left Dog Toggle Icon (Click to resume mouse tracking after pressing Esc) -->
@@ -74,7 +131,7 @@
     <!-- Native Modal Dialog for Intro / Level Complete -->
     <dialog id="game-dialog" class="game-dialog">
       <div class="dialog-card">
-        <div id="dialog-badge" class="dialog-badge">iHerd</div>
+        <div id="dialog-badge" class="dialog-badge">iHerd™</div>
         <h1 id="dialog-title">Herd the Flock Home</h1>
         <p id="dialog-body">
           Guide your sheepdog with the mouse to steer every sheep into the enclosed pen.
@@ -98,6 +155,6 @@
       </div>
     </dialog>
 
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>
