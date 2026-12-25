@@ -9,6 +9,7 @@ import { Sheepdog, Sheep, updateFlock } from './entities';
 import { LEVELS, DOG_BREEDS, type LevelConfig } from './levels';
 import { SoundManager } from './audio';
 import { loadGameModels } from './models';
+import { ScoreboardDB, calculateLevelScore, MAX_NAME_LENGTH, type ScoreEntry } from './scoreboard';
 
 // DOM Elements
 const container = document.getElementById('canvas-container')!;
@@ -26,6 +27,7 @@ const optMusic = document.getElementById('opt-music') as HTMLButtonElement;
 const optBark = document.getElementById('opt-bark') as HTMLButtonElement;
 const optMuteAll = document.getElementById('opt-mute-all') as HTMLButtonElement;
 const btnReset = document.getElementById('btn-reset') as HTMLButtonElement;
+const btnScoreboard = document.getElementById('btn-scoreboard') as HTMLButtonElement;
 const btnFullscreen = document.getElementById('btn-fullscreen') as HTMLButtonElement;
 const btnExit = document.getElementById('btn-exit') as HTMLButtonElement;
 
@@ -36,10 +38,23 @@ const dialogTitle = document.getElementById('dialog-title')!;
 const dialogBody = document.getElementById('dialog-body')!;
 const dogPicker = document.getElementById('dog-picker')!;
 const dialogStats = document.getElementById('dialog-stats')!;
+const statScore = document.getElementById('stat-score')!;
 const statTime = document.getElementById('stat-time')!;
 const statStars = document.getElementById('stat-stars')!;
+const scoreSubmitForm = document.getElementById('score-submit-form') as HTMLFormElement;
+const playerNameInput = document.getElementById('player-name-input') as HTMLInputElement;
+const scoreSavedMsg = document.getElementById('score-saved-msg')!;
+const victoryScoreboard = document.getElementById('victory-scoreboard')!;
+const victoryBoardTitle = document.getElementById('victory-board-title')!;
+const victoryScoreboardBody = document.getElementById('victory-scoreboard-body')!;
 const dialogPrimary = document.getElementById('dialog-primary') as HTMLButtonElement;
 const dialogSecondary = document.getElementById('dialog-secondary') as HTMLButtonElement;
+
+const scoreboardDialog = document.getElementById('scoreboard-dialog') as HTMLDialogElement;
+const scoreboardLevelTabs = document.getElementById('scoreboard-level-tabs')!;
+const scoreboardLevelHeading = document.getElementById('scoreboard-level-heading')!;
+const scoreboardTableBody = document.getElementById('scoreboard-table-body')!;
+const btnCloseScoreboard = document.getElementById('btn-close-scoreboard') as HTMLButtonElement;
 
 // Scene & Renderer
 const scene = new THREE.Scene();
@@ -55,11 +70,31 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 container.appendChild(renderer.domElement);
 
-// Diorama Camera (low FOV tilted perspective matching baothiento.com)
-const camera = new THREE.PerspectiveCamera(31, window.innerWidth / window.innerHeight, 0.5, 160);
+// Diorama Camera — uses effective landscape dimensions (including 90deg rotated mobile portrait)
+const portraitMobileMQ = window.matchMedia('(orientation: portrait) and (max-width: 900px)');
+
+function getViewportSize(): { width: number; height: number; rotated: boolean } {
+  const rotated = portraitMobileMQ.matches;
+  return {
+    width: rotated ? window.innerHeight : window.innerWidth,
+    height: rotated ? window.innerWidth : window.innerHeight,
+    rotated,
+  };
+}
+
+const initVP = getViewportSize();
+renderer.setSize(initVP.width, initVP.height);
+const camera = new THREE.PerspectiveCamera(31, initVP.width / Math.max(initVP.height, 1), 0.5, 160);
 const baseCamPos = new THREE.Vector3(0, 48, 36);
-camera.position.copy(baseCamPos);
-camera.lookAt(0, 0, -1);
+
+function updateCameraFraming(): void {
+  const { width, height } = getViewportSize();
+  camera.aspect = width / Math.max(height, 1);
+  camera.position.copy(baseCamPos);
+  camera.lookAt(0, 0, -1);
+  camera.updateProjectionMatrix();
+}
+updateCameraFraming();
 
 // Tilt-Shift Miniature World Post-Processing
 const composer = new EffectComposer(renderer);
@@ -68,7 +103,7 @@ composer.addPass(new RenderPass(scene, camera));
 const TiltShiftShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+    uResolution: { value: new THREE.Vector2(initVP.width, initVP.height) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -131,6 +166,9 @@ const terrain = createTerrain(scene);
 const staticEnv = createStaticEnvironment(scene);
 const dog = new Sheepdog(scene);
 const sound = new SoundManager();
+const scoreboardDB = new ScoreboardDB();
+let lastCompletedScore = 0;
+let lastCompletedTimeSec = 0;
 
 // Load sculpted CC0 GLB models asynchronously
 void loadGameModels().then((models) => {
@@ -248,8 +286,77 @@ function renderDogPicker(): void {
   });
 }
 
+function renderScoreRows(tbody: HTMLElement, entries: ScoreEntry[], highlightId?: number): void {
+  tbody.innerHTML = '';
+  if (entries.length === 0) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 3;
+    td.className = 'ctr-table__empty';
+    td.textContent = 'No scores yet for this level.';
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+
+  entries.forEach((entry, idx) => {
+    const tr = document.createElement('tr');
+    if (highlightId !== undefined && entry.id === highlightId) {
+      tr.className = 'is-new-score';
+    }
+
+    const nameTd = document.createElement('td');
+    const rankSpan = document.createElement('span');
+    rankSpan.className = `ctr-rank-pill${idx < 3 ? ` ctr-rank-pill--${idx + 1}` : ''}`;
+    rankSpan.textContent = String(idx + 1);
+    nameTd.appendChild(rankSpan);
+    nameTd.appendChild(document.createTextNode(entry.name));
+
+    const timeTd = document.createElement('td');
+    timeTd.className = 'ctr-table__time-cell';
+    timeTd.textContent = entry.timeSec !== undefined ? formatTime(entry.timeSec) : '—';
+
+    const scoreTd = document.createElement('td');
+    scoreTd.textContent = entry.score.toLocaleString();
+
+    tr.appendChild(nameTd);
+    tr.appendChild(timeTd);
+    tr.appendChild(scoreTd);
+    tbody.appendChild(tr);
+  });
+}
+
+async function refreshVictoryScoreboard(level: number, highlightId?: number): Promise<void> {
+  victoryBoardTitle.textContent = `Level ${level} Top Scores`;
+  const entries = await scoreboardDB.getScoresForLevel(level);
+  renderScoreRows(victoryScoreboardBody, entries, highlightId);
+}
+
+async function renderStandaloneScoreboard(level: number): Promise<void> {
+  const lvlCfg = LEVELS.find((l) => l.level === level);
+  scoreboardLevelHeading.textContent = lvlCfg ? `Level ${lvlCfg.level}: ${lvlCfg.title}` : `Level ${level}`;
+
+  scoreboardLevelTabs.innerHTML = '';
+  for (const lvl of LEVELS) {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'level-tab';
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', String(lvl.level === level));
+    tab.textContent = `Lvl ${lvl.level}`;
+    tab.onclick = () => {
+      void renderStandaloneScoreboard(lvl.level);
+    };
+    scoreboardLevelTabs.appendChild(tab);
+  }
+
+  const entries = await scoreboardDB.getScoresForLevel(level);
+  renderScoreRows(scoreboardTableBody, entries);
+}
+
 function showIntroDialog(): void {
   isPlaying = false;
+  sound.stopMusic();
   dialogBadge.textContent = 'iHerd™';
   dialogTitle.textContent = `Level ${currentLevel.level}: ${currentLevel.title}`;
   dialogBody.textContent =
@@ -257,7 +364,9 @@ function showIntroDialog(): void {
   dogPicker.hidden = false;
   renderDogPicker();
   dialogStats.hidden = true;
-  dialogSecondary.hidden = true;
+  scoreSubmitForm.hidden = true;
+  scoreSavedMsg.hidden = true;
+  victoryScoreboard.hidden = true;
   dialogPrimary.textContent = 'Start Herding';
   dialogPrimary.onclick = () => {
     sound.unlock();
@@ -270,6 +379,12 @@ function showIntroDialog(): void {
     isPlaying = true;
     sound.startMusic();
   };
+  dialogSecondary.hidden = false;
+  dialogSecondary.textContent = '🏆 Scoreboard';
+  dialogSecondary.onclick = () => {
+    void renderStandaloneScoreboard(currentLevel.level);
+    if (!scoreboardDialog.open) scoreboardDialog.showModal();
+  };
   if (!dialog.open) dialog.showModal();
 }
 
@@ -279,6 +394,9 @@ function showGameOverDialog(): void {
   setDogTracking(false);
   dogPicker.hidden = true;
   dialogStats.hidden = true;
+  scoreSubmitForm.hidden = true;
+  scoreSavedMsg.hidden = true;
+  victoryScoreboard.hidden = true;
 
   dialogBadge.textContent = 'Game Over';
   dialogTitle.textContent = 'Watch Out for the Tractor!';
@@ -306,11 +424,14 @@ function showGameOverDialog(): void {
 
 function showVictoryDialog(): void {
   isPlaying = false;
+  sound.stopMusic();
   dogPicker.hidden = true;
   sound.playVictory();
 
   const stars = elapsedSec <= currentLevel.parTimeSec ? '★★★' : elapsedSec <= currentLevel.parTimeSec * 1.45 ? '★★☆' : '★☆☆';
   const hasNext = currentLevelIdx < LEVELS.length - 1;
+  lastCompletedScore = calculateLevelScore(elapsedSec, currentLevel.parTimeSec, flock.length);
+  lastCompletedTimeSec = elapsedSec;
 
   dialogBadge.textContent = hasNext ? 'Level Complete!' : 'All Pastures Cleared!';
   dialogTitle.textContent = `${currentLevel.title} Complete`;
@@ -318,9 +439,17 @@ function showVictoryDialog(): void {
     ? 'Every sheep is safely inside the enclosure. Ready for the next pasture?'
     : 'Master sheepdog! You herded every flock across all pastures.';
 
+  statScore.textContent = lastCompletedScore.toLocaleString();
   statTime.textContent = formatTime(elapsedSec);
   statStars.textContent = stars;
   dialogStats.hidden = false;
+
+  playerNameInput.value = '';
+  playerNameInput.maxLength = MAX_NAME_LENGTH;
+  scoreSubmitForm.hidden = false;
+  scoreSavedMsg.hidden = true;
+  victoryScoreboard.hidden = false;
+  void refreshVictoryScoreboard(currentLevel.level);
 
   dialogPrimary.textContent = hasNext ? 'Next Level' : 'Play From Level 1';
   dialogPrimary.onclick = () => {
@@ -340,17 +469,22 @@ function showVictoryDialog(): void {
   if (!dialog.open) dialog.showModal();
 }
 
-// Input Listeners
-window.addEventListener('pointermove', (e) => {
-  pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
-  pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+// Input Listeners (maps pointer coordinates for both normal and 90deg-rotated portrait mobile)
+function updatePointerFromEvent(e: PointerEvent): void {
+  const { width, height, rotated } = getViewportSize();
+  const localX = rotated ? e.clientY : e.clientX;
+  const localY = rotated ? window.innerWidth - e.clientX : e.clientY;
+  pointerNDC.x = (localX / Math.max(width, 1)) * 2 - 1;
+  pointerNDC.y = -(localY / Math.max(height, 1)) * 2 + 1;
 
   raycaster.setFromCamera(pointerNDC, camera);
   const hits = raycaster.intersectObject(terrain.mesh);
   if (hits.length > 0) {
     mouseTarget.set(hits[0].point.x, hits[0].point.z);
   }
-});
+}
+
+window.addEventListener('pointermove', updatePointerFromEvent);
 
 function handleBark(): void {
   sound.unlock();
@@ -369,6 +503,7 @@ window.addEventListener('dblclick', (e) => {
 
 window.addEventListener('pointerdown', (e) => {
   if ((e.target as HTMLElement).closest('button, dialog')) return;
+  updatePointerFromEvent(e);
   if (dog.kennelState !== 'active' && mouseTarget.distanceTo(KENNEL_POS) >= 2.2) {
     dog.wakeUp();
   }
@@ -376,11 +511,43 @@ window.addEventListener('pointerdown', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if ((e.target as HTMLElement | null)?.closest('input, textarea')) return;
   if (e.code === 'Space') {
     e.preventDefault();
     handleBark();
   } else if (e.code === 'Escape' && isPlaying) {
     setDogTracking(false);
+  }
+});
+
+scoreSubmitForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const cleanName = playerNameInput.value.trim().slice(0, MAX_NAME_LENGTH);
+  if (!cleanName) {
+    playerNameInput.focus();
+    return;
+  }
+  void scoreboardDB.addScore(currentLevel.level, cleanName, lastCompletedScore, lastCompletedTimeSec).then((saved) => {
+    scoreSubmitForm.hidden = true;
+    scoreSavedMsg.hidden = false;
+    void refreshVictoryScoreboard(currentLevel.level, saved.id);
+  });
+});
+
+btnScoreboard.addEventListener('click', () => {
+  if (isPlaying) setDogTracking(false);
+  void renderStandaloneScoreboard(currentLevel.level);
+  if (!scoreboardDialog.open) scoreboardDialog.showModal();
+});
+
+btnCloseScoreboard.addEventListener('click', () => {
+  scoreboardDialog.close();
+  if (isPlaying) setDogTracking(true);
+});
+
+scoreboardDialog.addEventListener('close', () => {
+  if (isPlaying && !dialog.open) {
+    setDogTracking(true);
   }
 });
 
@@ -499,13 +666,16 @@ btnExit.addEventListener('click', () => {
   showSplashScreen();
 });
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  composer.setSize(window.innerWidth, window.innerHeight);
-  tiltShiftPass.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
-});
+function handleViewportResize(): void {
+  const { width, height } = getViewportSize();
+  updateCameraFraming();
+  renderer.setSize(width, height);
+  composer.setSize(width, height);
+  tiltShiftPass.uniforms.uResolution.value.set(width, height);
+}
+
+window.addEventListener('resize', handleViewportResize);
+portraitMobileMQ.addEventListener('change', handleViewportResize);
 
 // Initialize
 loadLevel(0);

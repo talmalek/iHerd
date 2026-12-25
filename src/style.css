@@ -36,6 +36,7 @@ body {
   width: 100%;
   height: 100%;
   cursor: none;
+  touch-action: none;
 }
 
 /* Fullscreen Standalone Splash Screen — Sunlit iHerd™ Meadow Backdrop */
@@ -501,8 +502,15 @@ body {
   border-radius: 24px;
   background: transparent;
   max-width: 500px;
-  width: calc(100% - 32px);
+  width: calc(100% - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow: visible;
   box-shadow: 0 24px 60px rgba(36, 49, 35, 0.22);
+}
+
+.dialog-card {
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
 }
 
 .dog-picker {
@@ -722,4 +730,410 @@ body {
   box-shadow:
     inset 0 2px 0 rgba(255, 255, 255, 0.4),
     0 2px 0 #572e0d;
+}
+
+/* Native dialog scroll containment (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Cut-the-Rope Score Submission Form */
+.score-form {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fffdf5 0%, #f5e5c3 100%);
+  border: 3px dashed #8a5628;
+  text-align: left;
+}
+
+.score-form[hidden] {
+  display: none;
+}
+
+.score-form__label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6b3f1c;
+}
+
+.score-form__row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.score-input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 3px solid #6b3f1c;
+  background: #fffdf8;
+  color: #3d210b;
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 800;
+  box-shadow: inset 0 3px 6px rgba(77, 43, 17, 0.14);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.score-input:focus {
+  outline: none;
+  border-color: #3f9910;
+  box-shadow:
+    inset 0 2px 4px rgba(77, 43, 17, 0.12),
+    0 0 0 3px rgba(92, 196, 27, 0.28);
+}
+
+.btn-save-score {
+  height: 42px;
+  padding: 0 18px;
+  border: 3px solid #26590b;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #9cf03c 0%, #5cc41b 52%, #3f9910 100%);
+  color: #ffffff;
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 900;
+  text-shadow: 0 2px 0 #1f4d08;
+  box-shadow:
+    inset 0 3px 0 rgba(255, 255, 255, 0.5),
+    0 4px 0 #26590b;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.btn-save-score:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.btn-save-score:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #26590b;
+}
+
+.score-saved-msg {
+  margin: 0 0 12px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #e9fcd0 0%, #c4f08e 100%);
+  border: 2px solid #2c6610;
+  color: #1f4d08;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.score-saved-msg[hidden] {
+  display: none;
+}
+
+/* Cut-the-Rope Wooden Scoreboard Card */
+.ctr-board {
+  margin: 0 0 18px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #d7a86e 0%, #b57c42 100%);
+  border: 4px solid #6b3f1c;
+  box-shadow:
+    inset 0 3px 0 rgba(255, 240, 210, 0.55),
+    0 5px 0 #4d2b11;
+  overflow: hidden;
+  text-align: left;
+}
+
+.ctr-board[hidden] {
+  display: none;
+}
+
+.ctr-board__ribbon {
+  padding: 8px 14px;
+  background: linear-gradient(180deg, #ffe382 0%, #f0ad2d 100%);
+  border-bottom: 3px solid #6b3f1c;
+  color: #4a2408;
+  font-size: 13px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  text-align: center;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.ctr-board__scroll {
+  max-height: 156px;
+  overflow-y: auto;
+  background: #fff9eb;
+}
+
+.ctr-board__scroll--tall {
+  max-height: 280px;
+}
+
+.ctr-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+}
+
+.ctr-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  padding: 8px 14px;
+  background: #f5e2bc;
+  border-bottom: 2px solid #c99a5b;
+  color: #6b3f1c;
+  font-size: 11px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-align: left;
+}
+
+.ctr-table__time-col {
+  text-align: center !important;
+}
+
+.ctr-table__time-cell {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: #6b3f1c;
+  font-weight: 700;
+}
+
+.ctr-table__score-col {
+  text-align: right !important;
+}
+
+.ctr-table tbody tr:nth-child(even) {
+  background: rgba(235, 210, 164, 0.28);
+}
+
+.ctr-table tbody tr.is-new-score {
+  background: linear-gradient(90deg, rgba(156, 240, 60, 0.34), rgba(255, 227, 130, 0.34));
+}
+
+.ctr-table tbody td {
+  padding: 9px 14px;
+  border-bottom: 1px solid rgba(107, 63, 28, 0.14);
+  color: #3d210b;
+  font-weight: 800;
+}
+
+.ctr-table tbody td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #2c6610;
+  font-weight: 900;
+}
+
+.ctr-rank-pill {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #e8cfa0;
+  border: 2px solid #7d4c24;
+  color: #4a2408;
+  font-size: 11px;
+  font-weight: 900;
+  vertical-align: middle;
+}
+
+.ctr-rank-pill--1 {
+  background: linear-gradient(180deg, #fff099 0%, #f5b433 100%);
+  border-color: #8a5200;
+}
+
+.ctr-rank-pill--2 {
+  background: linear-gradient(180deg, #f5f7fa 0%, #c2cad6 100%);
+  border-color: #5a6678;
+}
+
+.ctr-rank-pill--3 {
+  background: linear-gradient(180deg, #f7c799 0%, #c97a3c 100%);
+  border-color: #6b3b14;
+}
+
+.ctr-table__empty {
+  padding: 20px 14px !important;
+  text-align: center !important;
+  color: #8a6a4a !important;
+  font-weight: 700 !important;
+}
+
+/* Level Tabs inside Standalone Scoreboard Dialog */
+.level-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.level-tab {
+  padding: 6px 12px;
+  border-radius: 12px;
+  border: 2px solid #6b3f1c;
+  background: linear-gradient(180deg, #fff8e6 0%, #efd7a8 100%);
+  color: #4a2408;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #4d2b11;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.level-tab:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+
+.level-tab[aria-selected='true'] {
+  border-color: #26590b;
+  background: linear-gradient(180deg, #9cf03c 0%, #5cc41b 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 0 #1f4d08;
+  box-shadow: 0 3px 0 #1f4d08;
+}
+
+/* Mobile Portrait: rotate entire game 90deg so user plays horizontally */
+@media (orientation: portrait) and (max-width: 900px) {
+  body {
+    position: fixed;
+    top: 0;
+    left: 100dvw;
+    width: 100dvh;
+    height: 100dvw;
+    transform: rotate(90deg);
+    transform-origin: top left;
+    overflow: hidden;
+  }
+
+  #canvas-container,
+  .splash-screen {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .hud-bar {
+    position: absolute;
+    top: 10px;
+    gap: 6px;
+    max-width: calc(100% - 16px);
+  }
+
+  .hud-pill {
+    height: 36px;
+    padding: 0 10px;
+    gap: 5px;
+    border-radius: 12px;
+    font-size: 12px;
+  }
+
+  .hud-pill strong {
+    font-size: 14px;
+  }
+
+  .hud-label {
+    font-size: 10px;
+  }
+
+  .hud-actions {
+    gap: 6px;
+    margin-left: 0;
+  }
+
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    font-size: 15px;
+  }
+
+  .dog-corner-btn {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+  }
+
+  .dog-corner-img {
+    width: 64px;
+    height: 64px;
+  }
+
+  .dog-corner-label {
+    font-size: 11px;
+  }
+
+  .hud-hint {
+    position: absolute;
+    bottom: 8px;
+    padding: 5px 12px;
+    gap: 6px;
+    font-size: 11px;
+  }
+
+  /* Native <dialog> renders in top layer, so rotate it 90deg to match */
+  dialog:modal {
+    transform: rotate(90deg);
+    max-width: min(480px, calc(100dvh - 24px));
+    max-height: calc(100dvw - 20px);
+  }
+
+  .dialog-card {
+    max-height: calc(100dvw - 20px);
+    padding: 18px 16px;
+    border-radius: 22px;
+  }
+
+  .dialog-card h1 {
+    font-size: 20px;
+  }
+
+  .dog-picker {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .dog-portrait {
+    width: 68px;
+    height: 68px;
+  }
+
+  .splash-stage {
+    width: min(86%, 720px);
+    max-height: 92%;
+    gap: 10px;
+  }
+
+  .splash-hero {
+    max-height: 58dvw;
+  }
+
+  .btn-bone__svg {
+    width: 210px;
+  }
+
+  .btn-bone__label {
+    font-size: 16px;
+  }
 }

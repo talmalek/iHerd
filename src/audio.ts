@@ -4,8 +4,15 @@ export class SoundManager {
   private readonly barkAudio: HTMLAudioElement;
   private readonly baaAudios: HTMLAudioElement[];
   private lastBaaIdx = -1;
-  private musicTimer: number | null = null;
-  private musicStep = 0;
+
+  // Seamless looping soundtrack state (Web Audio API gapless loop + HTMLAudio fallback)
+  private musicBuffer: AudioBuffer | null = null;
+  private musicLoading: Promise<AudioBuffer | null> | null = null;
+  private musicSource: AudioBufferSourceNode | null = null;
+  private musicGain: GainNode | null = null;
+  private musicFallbackAudio: HTMLAudioElement | null = null;
+  private musicPlaying = false;
+  private readonly musicVolume = 0.42;
 
   public musicEnabled = true;
   public sfxEnabled = true;
@@ -27,61 +34,85 @@ export class SoundManager {
     });
   }
 
+  private loadMusicBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
+    if (this.musicBuffer) return Promise.resolve(this.musicBuffer);
+    if (this.musicLoading) return this.musicLoading;
+    this.musicLoading = fetch('./iherd-music.mp3')
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .then((data) => ctx.decodeAudioData(data))
+      .then((decoded) => {
+        this.musicBuffer = decoded;
+        return decoded;
+      })
+      .catch(() => null);
+    return this.musicLoading;
+  }
+
+  private startMusicBufferNode(ctx: AudioContext, buffer: AudioBuffer): void {
+    if (!this.musicEnabled || !this.musicPlaying) return;
+    if (this.musicSource) return;
+
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.loopStart = 0;
+    source.loopEnd = buffer.duration;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(this.musicVolume, ctx.currentTime);
+
+    source.connect(gain);
+    gain.connect(ctx.destination);
+    source.start(0);
+
+    this.musicSource = source;
+    this.musicGain = gain;
+  }
+
   public startMusic(): void {
-    if (!this.musicEnabled || this.musicTimer !== null) return;
+    if (!this.musicEnabled || this.musicPlaying) return;
+    this.musicPlaying = true;
     this.unlock();
-    // Gentle pastoral pentatonic melody (C5, D5, E5, G5, A5)
-    const melody = [523.25, 659.25, 587.33, 783.99, 659.25, 523.25, 440.0, 587.33];
-    const bass = [261.63, 261.63, 196.0, 196.0, 220.0, 220.0, 174.61, 196.0];
 
-    const playNote = () => {
-      if (!this.musicEnabled) {
-        this.stopMusic();
-        return;
-      }
-      this.withContext((ctx) => {
-        const now = ctx.currentTime;
-        const idx = this.musicStep % melody.length;
-        this.musicStep++;
-
-        // Soft harp/kalimba pluck
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(melody[idx], now);
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.045, now + 0.04);
-        gain.gain.exponentialRampToValueAtTime(0.0008, now + 1.35);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 1.4);
-
-        // Warm low pastoral pad note on every other beat
-        if (idx % 2 === 0) {
-          const pad = ctx.createOscillator();
-          const pGain = ctx.createGain();
-          pad.type = 'triangle';
-          pad.frequency.setValueAtTime(bass[idx], now);
-          pGain.gain.setValueAtTime(0.001, now);
-          pGain.gain.linearRampToValueAtTime(0.028, now + 0.35);
-          pGain.gain.exponentialRampToValueAtTime(0.0008, now + 2.4);
-          pad.connect(pGain);
-          pGain.connect(ctx.destination);
-          pad.start(now);
-          pad.stop(now + 2.45);
+    this.withContext((ctx) => {
+      void this.loadMusicBuffer(ctx).then((buffer) => {
+        if (!this.musicEnabled || !this.musicPlaying) return;
+        if (buffer) {
+          this.startMusicBufferNode(ctx, buffer);
+        } else {
+          // Fallback to HTMLAudioElement if Web Audio decoding fails
+          if (!this.musicFallbackAudio) {
+            this.musicFallbackAudio = new Audio('./iherd-music.mp3');
+            this.musicFallbackAudio.loop = true;
+            this.musicFallbackAudio.volume = this.musicVolume;
+          }
+          void this.musicFallbackAudio.play().catch(() => {});
         }
       });
-    };
-
-    playNote();
-    this.musicTimer = window.setInterval(playNote, 1150);
+    });
   }
 
   public stopMusic(): void {
-    if (this.musicTimer !== null) {
-      window.clearInterval(this.musicTimer);
-      this.musicTimer = null;
+    this.musicPlaying = false;
+    if (this.musicSource) {
+      try {
+        this.musicSource.stop();
+        this.musicSource.disconnect();
+      } catch {
+        // Ignore already-stopped source
+      }
+      this.musicSource = null;
+    }
+    if (this.musicGain) {
+      this.musicGain.disconnect();
+      this.musicGain = null;
+    }
+    if (this.musicFallbackAudio) {
+      this.musicFallbackAudio.pause();
+      this.musicFallbackAudio.currentTime = 0;
     }
   }
 

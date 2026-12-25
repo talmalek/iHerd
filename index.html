@@ -121,6 +121,9 @@
             <button id="opt-mute-all" class="sound-opt sound-opt--danger" type="button">🔇 Mute Everything</button>
           </div>
         </div>
+        <button id="btn-scoreboard" class="icon-btn" type="button" title="Scoreboard" aria-label="Open scoreboard">
+          🏆
+        </button>
         <button id="btn-reset" class="icon-btn" type="button" title="Restart level" aria-label="Restart level">
           ↻
         </button>
@@ -143,7 +146,7 @@
     </footer>
 
     <!-- Native Modal Dialog for Intro / Level Complete -->
-    <dialog id="game-dialog" class="game-dialog">
+    <dialog id="game-dialog" class="game-dialog" aria-labelledby="dialog-title">
       <div class="dialog-card">
         <div id="dialog-badge" class="dialog-badge">iHerd™</div>
         <h1 id="dialog-title">Herd the Flock Home</h1>
@@ -154,6 +157,10 @@
         <div id="dog-picker" class="dog-picker" role="radiogroup" aria-label="Choose your sheepdog"></div>
         <div id="dialog-stats" class="dialog-stats" hidden>
           <div class="stat">
+            <span class="stat-label">Score</span>
+            <strong id="stat-score">0</strong>
+          </div>
+          <div class="stat">
             <span class="stat-label">Time</span>
             <strong id="stat-time">0:00</strong>
           </div>
@@ -162,9 +169,76 @@
             <strong id="stat-stars">★★★</strong>
           </div>
         </div>
+
+        <!-- Optional Save Score Form (Victory only) -->
+        <form id="score-submit-form" class="score-form" hidden>
+          <label class="score-form__label" for="player-name-input">Add your score to this level:</label>
+          <div class="score-form__row">
+            <input
+              id="player-name-input"
+              class="score-input"
+              type="text"
+              maxlength="10"
+              placeholder="Name (max 10)"
+              autocomplete="nickname"
+              spellcheck="false"
+            />
+            <button id="btn-save-score" class="btn-save-score" type="submit">Save</button>
+          </div>
+        </form>
+        <div id="score-saved-msg" class="score-saved-msg" hidden>★ Score saved!</div>
+
+        <!-- Inline Per-Level Scoreboard (Victory only) -->
+        <div id="victory-scoreboard" class="ctr-board" hidden>
+          <div class="ctr-board__ribbon">
+            <span id="victory-board-title">Level 1 Top Scores</span>
+          </div>
+          <div tabindex="0" role="region" aria-labelledby="victory-board-title" class="ctr-board__scroll">
+            <table class="ctr-table">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col" class="ctr-table__time-col">Time</th>
+                  <th scope="col" class="ctr-table__score-col">Score</th>
+                </tr>
+              </thead>
+              <tbody id="victory-scoreboard-body"></tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="dialog-actions">
           <button id="dialog-primary" class="btn-primary" type="button">Start Herding</button>
           <button id="dialog-secondary" class="btn-secondary" type="button" hidden>Replay Level</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Native Modal Dialog for Standalone Per-Level Scoreboard -->
+    <dialog id="scoreboard-dialog" class="game-dialog scoreboard-dialog" aria-labelledby="scoreboard-title">
+      <div class="dialog-card">
+        <div class="dialog-badge">🏆 Scoreboard</div>
+        <h1 id="scoreboard-title">Top Herders</h1>
+        <div id="scoreboard-level-tabs" class="level-tabs" role="tablist" aria-label="Select level scoreboard"></div>
+        <div class="ctr-board">
+          <div class="ctr-board__ribbon">
+            <span id="scoreboard-level-heading">Level 1</span>
+          </div>
+          <div tabindex="0" role="region" aria-labelledby="scoreboard-level-heading" class="ctr-board__scroll ctr-board__scroll--tall">
+            <table class="ctr-table">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col" class="ctr-table__time-col">Time</th>
+                  <th scope="col" class="ctr-table__score-col">Score</th>
+                </tr>
+              </thead>
+              <tbody id="scoreboard-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dialog-actions">
+          <button id="btn-close-scoreboard" class="btn-primary" type="button">Close</button>
         </div>
       </div>
     </dialog>
