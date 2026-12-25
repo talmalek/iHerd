@@ -483,8 +483,9 @@ export class Sheepdog {
     this.pos.x += this.vel.x * dt;
     this.pos.y += this.vel.y * dt;
 
-    const dogBoundX = PLAY_BOUND_X + 5.5;
-    const dogBoundZ = PLAY_BOUND_Z + 4.2;
+    // Keep dog strictly inside visible playable boundaries across all screen aspect ratios
+    const dogBoundX = PLAY_BOUND_X + 2.0;
+    const dogBoundZ = PLAY_BOUND_Z + 1.5;
     this.pos.x = THREE.MathUtils.clamp(this.pos.x, -dogBoundX, dogBoundX);
     this.pos.y = THREE.MathUtils.clamp(this.pos.y, -dogBoundZ, dogBoundZ);
     // Dog is blocked by enclosure walls and solid obstacles, but leaps smoothly over jumpable field fences

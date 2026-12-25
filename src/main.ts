@@ -59,7 +59,7 @@ const btnCloseScoreboard = document.getElementById('btn-close-scoreboard') as HT
 // Scene & Renderer
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#f6f2ea');
-scene.fog = new THREE.Fog('#f6f2ea', 78, 140);
+scene.fog = new THREE.Fog('#f6f2ea', 95, 220);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -70,31 +70,39 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 container.appendChild(renderer.domElement);
 
-// Diorama Camera — uses effective landscape dimensions (including 90deg rotated mobile portrait)
+// Diorama Camera — locks to 90deg/270deg landscape ONLY during active mobile gameplay
 const portraitMobileMQ = window.matchMedia('(orientation: portrait) and (max-width: 900px)');
+let preferredLandscapeAngle: 90 | 270 = 90;
 
-function getViewportSize(): { width: number; height: number; rotated: boolean } {
-  const rotated = portraitMobileMQ.matches;
-  return {
-    width: rotated ? window.innerHeight : window.innerWidth,
-    height: rotated ? window.innerWidth : window.innerHeight,
-    rotated,
-  };
+function getForcedRotation(): 0 | 90 | 270 {
+  if (!portraitMobileMQ.matches) return 0;
+  if (document.body.classList.contains('force-landscape')) return 90;
+  if (document.body.classList.contains('force-landscape-270')) return 270;
+  return 0;
 }
 
-const initVP = getViewportSize();
-renderer.setSize(initVP.width, initVP.height);
-const camera = new THREE.PerspectiveCamera(31, initVP.width / Math.max(initVP.height, 1), 0.5, 160);
+function getViewportSize(): { width: number; height: number; rotation: 0 | 90 | 270 } {
+  const rotation = getForcedRotation();
+  const width = Math.max(container.clientWidth || (rotation ? window.innerHeight : window.innerWidth), 1);
+  const height = Math.max(container.clientHeight || (rotation ? window.innerWidth : window.innerHeight), 1);
+  return { width, height, rotation };
+}
+
+const camera = new THREE.PerspectiveCamera(31, window.innerWidth / Math.max(window.innerHeight, 1), 0.5, 260);
 const baseCamPos = new THREE.Vector3(0, 48, 36);
 
-function updateCameraFraming(): void {
+function fitCameraToViewport(): void {
   const { width, height } = getViewportSize();
-  camera.aspect = width / Math.max(height, 1);
+  const aspect = width / Math.max(height, 1);
+  camera.aspect = aspect;
+  // Ensure full playable width (±23) & height (±16) stay inside viewport on any aspect ratio
+  const scale = Math.max(1, 1.48 / Math.max(aspect, 0.42));
+  baseCamPos.set(0, 48 * scale, 36 * scale);
   camera.position.copy(baseCamPos);
   camera.lookAt(0, 0, -1);
   camera.updateProjectionMatrix();
 }
-updateCameraFraming();
+fitCameraToViewport();
 
 // Tilt-Shift Miniature World Post-Processing
 const composer = new EffectComposer(renderer);
@@ -103,7 +111,7 @@ composer.addPass(new RenderPass(scene, camera));
 const TiltShiftShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uResolution: { value: new THREE.Vector2(initVP.width, initVP.height) },
+    uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -354,8 +362,28 @@ async function renderStandaloneScoreboard(level: number): Promise<void> {
   renderScoreRows(scoreboardTableBody, entries);
 }
 
+function setGameplayOrientation(active: boolean): void {
+  const ori = screen.orientation as ScreenOrientation & {
+    lock?: (orientation: string) => Promise<void>;
+    unlock?: () => void;
+  };
+  if (active) {
+    if (portraitMobileMQ.matches && ori?.lock) {
+      void ori.lock('landscape').catch(() => {});
+    }
+  } else {
+    try {
+      ori?.unlock?.();
+    } catch {
+      // Ignore unsupported unlock
+    }
+  }
+  scheduleResizeSync();
+}
+
 function showIntroDialog(): void {
   isPlaying = false;
+  setGameplayOrientation(false);
   sound.stopMusic();
   dialogBadge.textContent = 'iHerd™';
   dialogTitle.textContent = `Level ${currentLevel.level}: ${currentLevel.title}`;
@@ -377,6 +405,7 @@ function showIntroDialog(): void {
     dialog.close();
     setDogTracking(true);
     isPlaying = true;
+    setGameplayOrientation(true);
     sound.startMusic();
   };
   dialogSecondary.hidden = false;
@@ -390,6 +419,7 @@ function showIntroDialog(): void {
 
 function showGameOverDialog(): void {
   isPlaying = false;
+  setGameplayOrientation(false);
   sound.stopMusic();
   setDogTracking(false);
   dogPicker.hidden = true;
@@ -408,6 +438,7 @@ function showGameOverDialog(): void {
     loadLevel(currentLevelIdx);
     setDogTracking(true);
     isPlaying = true;
+    setGameplayOrientation(true);
     sound.startMusic();
   };
 
@@ -424,6 +455,7 @@ function showGameOverDialog(): void {
 
 function showVictoryDialog(): void {
   isPlaying = false;
+  setGameplayOrientation(false);
   sound.stopMusic();
   dogPicker.hidden = true;
   sound.playVictory();
@@ -469,11 +501,18 @@ function showVictoryDialog(): void {
   if (!dialog.open) dialog.showModal();
 }
 
-// Input Listeners (maps pointer coordinates for both normal and 90deg-rotated portrait mobile)
+// Input Listeners (maps pointer coordinates for 0deg, 90deg, and 270deg gameplay orientations)
 function updatePointerFromEvent(e: PointerEvent): void {
-  const { width, height, rotated } = getViewportSize();
-  const localX = rotated ? e.clientY : e.clientX;
-  const localY = rotated ? window.innerWidth - e.clientX : e.clientY;
+  const { width, height, rotation } = getViewportSize();
+  let localX = e.clientX;
+  let localY = e.clientY;
+  if (rotation === 90) {
+    localX = e.clientY;
+    localY = window.innerWidth - e.clientX;
+  } else if (rotation === 270) {
+    localX = window.innerHeight - e.clientY;
+    localY = e.clientX;
+  }
   pointerNDC.x = (localX / Math.max(width, 1)) * 2 - 1;
   pointerNDC.y = -(localY / Math.max(height, 1)) * 2 + 1;
 
@@ -610,6 +649,7 @@ LEVELS.forEach((lvl, idx) => {
     loadLevel(idx);
     setDogTracking(true);
     isPlaying = true;
+    setGameplayOrientation(true);
     sound.startMusic();
   });
   levelMenu.appendChild(item);
@@ -660,6 +700,7 @@ function showSplashScreen(): void {
 
 btnExit.addEventListener('click', () => {
   isPlaying = false;
+  setGameplayOrientation(false);
   sound.stopMusic();
   setDogTracking(false);
   loadLevel(0);
@@ -667,15 +708,44 @@ btnExit.addEventListener('click', () => {
 });
 
 function handleViewportResize(): void {
+  const lockGameplayPortrait = (isPlaying || isDyingAnim) && portraitMobileMQ.matches;
+  document.body.classList.toggle('force-landscape', lockGameplayPortrait && preferredLandscapeAngle === 90);
+  document.body.classList.toggle('force-landscape-270', lockGameplayPortrait && preferredLandscapeAngle === 270);
+
   const { width, height } = getViewportSize();
-  updateCameraFraming();
-  renderer.setSize(width, height);
+  fitCameraToViewport();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(width, height, false);
+  composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   composer.setSize(width, height);
   tiltShiftPass.uniforms.uResolution.value.set(width, height);
 }
 
-window.addEventListener('resize', handleViewportResize);
-portraitMobileMQ.addEventListener('change', handleViewportResize);
+function scheduleResizeSync(): void {
+  handleViewportResize();
+  requestAnimationFrame(handleViewportResize);
+  window.setTimeout(handleViewportResize, 150);
+  window.setTimeout(handleViewportResize, 350);
+}
+
+// Use phone gyro (gamma tilt) to pick 90deg vs 270deg while playing on portrait mobile
+window.addEventListener('deviceorientation', (e) => {
+  if (!(isPlaying || isDyingAnim) || !portraitMobileMQ.matches || e.gamma === null) return;
+  if (e.gamma > 25 && preferredLandscapeAngle !== 270) {
+    preferredLandscapeAngle = 270;
+    scheduleResizeSync();
+  } else if (e.gamma < -25 && preferredLandscapeAngle !== 90) {
+    preferredLandscapeAngle = 90;
+    scheduleResizeSync();
+  }
+});
+
+window.addEventListener('resize', scheduleResizeSync);
+portraitMobileMQ.addEventListener('change', scheduleResizeSync);
+window.addEventListener('orientationchange', scheduleResizeSync);
+window.visualViewport?.addEventListener('resize', scheduleResizeSync);
+
+scheduleResizeSync();
 
 // Initialize
 loadLevel(0);

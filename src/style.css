@@ -39,6 +39,12 @@ body {
   touch-action: none;
 }
 
+#canvas-container canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
 /* Fullscreen Standalone Splash Screen — Sunlit iHerd™ Meadow Backdrop */
 .splash-screen {
   position: fixed;
@@ -80,7 +86,8 @@ body {
 
 .splash-frame {
   position: relative;
-  width: 100%;
+  width: fit-content;
+  max-width: 100%;
   padding: 12px;
   border-radius: 34px;
   background: linear-gradient(180deg, #fff6e0 0%, #ebd2a4 100%);
@@ -93,11 +100,12 @@ body {
 
 .splash-hero {
   display: block;
-  width: 100%;
-  max-height: 68vh;
+  width: auto;
+  max-width: 100%;
+  max-height: 68dvh;
   height: auto;
   aspect-ratio: 16 / 9;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 22px;
   border: 3px solid #7d4c24;
 }
@@ -1013,127 +1021,109 @@ dialog::backdrop {
   box-shadow: 0 3px 0 #1f4d08;
 }
 
-/* Mobile Portrait: rotate entire game 90deg so user plays horizontally */
+/* Active gameplay on portrait mobile: force 90deg or 270deg landscape (never 0deg/180deg) */
 @media (orientation: portrait) and (max-width: 900px) {
-  body {
+  body.force-landscape,
+  body.force-landscape-270 {
     position: fixed;
-    top: 0;
-    left: 100dvw;
     width: 100dvh;
     height: 100dvw;
-    transform: rotate(90deg);
-    transform-origin: top left;
     overflow: hidden;
   }
 
-  #canvas-container,
-  .splash-screen {
+  body.force-landscape {
+    top: 0;
+    left: 100dvw;
+    transform: rotate(90deg);
+    transform-origin: top left;
+  }
+
+  body.force-landscape-270 {
+    top: 100dvh;
+    left: 0;
+    transform: rotate(270deg);
+    transform-origin: top left;
+  }
+
+  body.force-landscape #canvas-container,
+  body.force-landscape-270 #canvas-container {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
   }
 
-  .hud-bar {
+  body.force-landscape .hud-bar,
+  body.force-landscape-270 .hud-bar {
     position: absolute;
     top: 10px;
     gap: 6px;
     max-width: calc(100% - 16px);
   }
 
-  .hud-pill {
-    height: 36px;
-    padding: 0 10px;
-    gap: 5px;
-    border-radius: 12px;
-    font-size: 12px;
-  }
-
-  .hud-pill strong {
-    font-size: 14px;
-  }
-
-  .hud-label {
-    font-size: 10px;
-  }
-
-  .hud-actions {
-    gap: 6px;
-    margin-left: 0;
-  }
-
-  .icon-btn {
-    width: 36px;
-    height: 36px;
-    border-radius: 12px;
-    font-size: 15px;
-  }
-
-  .dog-corner-btn {
+  body.force-landscape .dog-corner-btn,
+  body.force-landscape-270 .dog-corner-btn {
     position: absolute;
     top: 10px;
     left: 10px;
   }
 
-  .dog-corner-img {
-    width: 64px;
-    height: 64px;
-  }
-
-  .dog-corner-label {
-    font-size: 11px;
-  }
-
-  .hud-hint {
+  body.force-landscape .hud-hint,
+  body.force-landscape-270 .hud-hint {
     position: absolute;
     bottom: 8px;
-    padding: 5px 12px;
-    gap: 6px;
-    font-size: 11px;
   }
 
-  /* Native <dialog> renders in top layer, so rotate it 90deg to match */
-  dialog:modal {
+  body.force-landscape dialog:modal {
     transform: rotate(90deg);
     max-width: min(480px, calc(100dvh - 24px));
     max-height: calc(100dvw - 20px);
   }
 
-  .dialog-card {
+  body.force-landscape-270 dialog:modal {
+    transform: rotate(270deg);
+    max-width: min(480px, calc(100dvh - 24px));
     max-height: calc(100dvw - 20px);
-    padding: 18px 16px;
-    border-radius: 22px;
   }
 
-  .dialog-card h1 {
-    font-size: 20px;
+  body.force-landscape .dialog-card,
+  body.force-landscape-270 .dialog-card {
+    max-height: calc(100dvw - 20px);
   }
+}
 
-  .dog-picker {
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-
-  .dog-portrait {
-    width: 68px;
-    height: 68px;
+/* Short landscape viewports (e.g. Pixel / mobile horizontal) */
+@media (max-height: 540px) {
+  .splash-screen {
+    padding: 8px 16px;
   }
 
   .splash-stage {
-    width: min(86%, 720px);
-    max-height: 92%;
-    gap: 10px;
+    max-height: calc(100dvh - 16px);
+    gap: 8px;
+  }
+
+  .splash-frame {
+    padding: 6px;
+    border-width: 3px;
+    border-radius: 20px;
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.8),
+      0 5px 0 #4d2b11,
+      0 14px 32px rgba(34, 18, 6, 0.45);
   }
 
   .splash-hero {
-    max-height: 58dvw;
+    max-height: calc(100dvh - 96px);
+    border-radius: 14px;
+    border-width: 2px;
   }
 
   .btn-bone__svg {
-    width: 210px;
+    width: 185px;
   }
 
   .btn-bone__label {
-    font-size: 16px;
+    font-size: 14px;
   }
 }

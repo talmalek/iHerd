@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export const WORLD_SIZE = 88;
+export const WORLD_SIZE = 150;
 export const PLAY_BOUND_X = 21;
 export const PLAY_BOUND_Z = 14.5;
 
