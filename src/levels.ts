@@ -11,6 +11,8 @@ export interface DogBreedConfig {
   barkPower: number;
   barkRange: number;
   barkCooldown: number;
+  barkPitch: number;
+  barkVolume: number;
   speedRating: number; // 1-5
   barkRating: number; // 1-5
   modelScale: number;
@@ -24,10 +26,12 @@ export const DOG_BREEDS: DogBreedConfig[] = [
     imageUrl: './dogs/chocolate-collie-cutout.png',
     primaryColor: '#5c3520',
     secondaryColor: '#f7f4ed',
-    maxSpeed: 10.2,
-    barkPower: 20,
-    barkRange: 10.5,
-    barkCooldown: 0.68,
+    maxSpeed: 12.2,
+    barkPower: 24,
+    barkRange: 12.8,
+    barkCooldown: 0.6,
+    barkPitch: 1.0,
+    barkVolume: 0.92,
     speedRating: 3,
     barkRating: 3,
     modelScale: 0.92,
@@ -40,9 +44,11 @@ export const DOG_BREEDS: DogBreedConfig[] = [
     primaryColor: '#1e2226',
     secondaryColor: '#f7f4ed',
     maxSpeed: 15.0,
-    barkPower: 20,
+    barkPower: 24,
     barkRange: 10.5,
     barkCooldown: 0.7,
+    barkPitch: 1.18,
+    barkVolume: 0.85,
     speedRating: 5,
     barkRating: 3,
     modelScale: 1.08,
@@ -55,9 +61,11 @@ export const DOG_BREEDS: DogBreedConfig[] = [
     primaryColor: '#b57b3b',
     secondaryColor: '#f9f1de',
     maxSpeed: 10.2,
-    barkPower: 38,
+    barkPower: 24,
     barkRange: 16.5,
-    barkCooldown: 0.52,
+    barkCooldown: 0.5,
+    barkPitch: 0.82,
+    barkVolume: 1.0,
     speedRating: 3,
     barkRating: 5,
     modelScale: 0.78,

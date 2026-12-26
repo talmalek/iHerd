@@ -483,11 +483,9 @@ export class Sheepdog {
     this.pos.x += this.vel.x * dt;
     this.pos.y += this.vel.y * dt;
 
-    // Keep dog strictly inside visible playable boundaries across all screen aspect ratios
-    const dogBoundX = PLAY_BOUND_X + 2.0;
-    const dogBoundZ = PLAY_BOUND_Z + 1.5;
-    this.pos.x = THREE.MathUtils.clamp(this.pos.x, -dogBoundX, dogBoundX);
-    this.pos.y = THREE.MathUtils.clamp(this.pos.y, -dogBoundZ, dogBoundZ);
+    // Keep dog strictly inside the same visible playable field boundaries as sheep
+    this.pos.x = THREE.MathUtils.clamp(this.pos.x, -PLAY_BOUND_X, PLAY_BOUND_X);
+    this.pos.y = THREE.MathUtils.clamp(this.pos.y, -PLAY_BOUND_Z, PLAY_BOUND_Z);
     // Dog is blocked by enclosure walls and solid obstacles, but leaps smoothly over jumpable field fences
     resolveWallCollisions(this.pos, this.vel, 0.55, enclosureWalls);
     if (this.kennelState === 'active') {
@@ -794,8 +792,9 @@ export function updateFlock(
     const inFrontDot = dogDist > 1e-4 ? (ddx * dogFwdX + ddz * dogFwdZ) / dogDist : 0;
     const isBarkHit = dog.barkTimer > 0 && inFrontDot > 0.25;
     const fleeRadius = isBarkHit ? dog.breed.barkRange : 7.5;
+    const SHEEP_BARK_FLEE_FORCE = 24;
     if (dogDist < fleeRadius && dogDist > 1e-4) {
-      const strength = Math.pow(1 - dogDist / fleeRadius, 1.35) * (isBarkHit ? dog.breed.barkPower : 13.5);
+      const strength = Math.pow(1 - dogDist / fleeRadius, 1.35) * (isBarkHit ? SHEEP_BARK_FLEE_FORCE : 13.5);
       force.x += (ddx / dogDist) * strength;
       force.y += (ddz / dogDist) * strength;
     }
@@ -815,17 +814,17 @@ export function updateFlock(
     const wander = s.updateWander(dt);
     force.addScaledVector(wander, 0.45);
 
-    // Strong visible-field boundary containment so sheep never leave the camera view
-    const sheepBoundX = PLAY_BOUND_X - 0.8;
-    const sheepBoundZ = PLAY_BOUND_Z - 0.8;
-    const edgeMargin = 3.2;
+    // Match visible-field boundary containment with the dog without blocking the east pond shoreline
+    const sheepBoundX = PLAY_BOUND_X;
+    const sheepBoundZ = PLAY_BOUND_Z;
+    const edgeMargin = 0.75;
     if (Math.abs(s.pos.x) > sheepBoundX - edgeMargin) {
       const ratio = (Math.abs(s.pos.x) - (sheepBoundX - edgeMargin)) / edgeMargin;
-      force.x -= Math.sign(s.pos.x) * (10 + ratio * 18);
+      force.x -= Math.sign(s.pos.x) * (5 + ratio * 10);
     }
     if (Math.abs(s.pos.y) > sheepBoundZ - edgeMargin) {
       const ratio = (Math.abs(s.pos.y) - (sheepBoundZ - edgeMargin)) / edgeMargin;
-      force.y -= Math.sign(s.pos.y) * (10 + ratio * 18);
+      force.y -= Math.sign(s.pos.y) * (5 + ratio * 10);
     }
 
     s.vel.addScaledVector(force, dt * 2.8);

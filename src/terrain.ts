@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
 export const WORLD_SIZE = 150;
-export const PLAY_BOUND_X = 21;
-export const PLAY_BOUND_Z = 14.5;
+export const PLAY_BOUND_X = 21.5;
+export const PLAY_BOUND_Z = 14.0;
 
 export const POND_CENTER = new THREE.Vector2(12, 5.5);
 export const POND_RADIUS = 4.6;

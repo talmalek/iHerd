@@ -1,5 +1,9 @@
+import { attachMagneticButton } from './ui-effects';
+
 const splashScreen = document.getElementById('splash-screen') as HTMLElement;
 const btnStartPlaying = document.getElementById('btn-start-playing') as HTMLButtonElement;
+
+attachMagneticButton(btnStartPlaying, { strength: 0.25, maxOffset: 12 });
 
 let gameModulePromise: Promise<typeof import('./main')> | null = null;
 

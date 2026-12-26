@@ -10,6 +10,9 @@ import { LEVELS, DOG_BREEDS, type LevelConfig } from './levels';
 import { SoundManager } from './audio';
 import { loadGameModels } from './models';
 import { ScoreboardDB, calculateLevelScore, MAX_NAME_LENGTH, type ScoreEntry } from './scoreboard';
+import { positionOriginAwareMenu } from './ui-effects';
+import { IS_DEV_BUILD, isDebugLevelSwitcherEnabled, isProdMode, toggleProdPreview } from './config';
+import { HerdingAutopilot } from './autopilot';
 
 // DOM Elements
 const container = document.getElementById('canvas-container')!;
@@ -17,11 +20,13 @@ const btnDogToggle = document.getElementById('btn-dog-toggle') as HTMLButtonElem
 const hudDogImg = document.getElementById('hud-dog-img') as HTMLImageElement;
 const hudDogName = document.getElementById('hud-dog-name')!;
 const btnLevelPicker = document.getElementById('btn-level-picker') as HTMLButtonElement;
+const levelCaret = btnLevelPicker.querySelector('.hud-caret') as HTMLElement;
 const levelMenu = document.getElementById('level-menu') as HTMLDivElement;
 const hudLevel = document.getElementById('hud-level')!;
 const hudHerded = document.getElementById('hud-herded')!;
 const hudTime = document.getElementById('hud-time')!;
 const btnSound = document.getElementById('btn-sound') as HTMLButtonElement;
+const btnAutopilot = document.getElementById('btn-autopilot') as HTMLButtonElement;
 const soundMenu = document.getElementById('sound-menu') as HTMLDivElement;
 const optMusic = document.getElementById('opt-music') as HTMLButtonElement;
 const optBark = document.getElementById('opt-bark') as HTMLButtonElement;
@@ -33,10 +38,20 @@ const btnExit = document.getElementById('btn-exit') as HTMLButtonElement;
 
 const splashScreen = document.getElementById('splash-screen') as HTMLElement;
 const dialog = document.getElementById('game-dialog') as HTMLDialogElement;
+const dialogCard = dialog.querySelector('.dialog-card') as HTMLElement;
 const dialogBadge = document.getElementById('dialog-badge')!;
+const victoryHero = document.getElementById('victory-hero')!;
+const victoryStars = document.getElementById('victory-stars')!;
+const victoryDogImg = document.getElementById('victory-dog-img') as HTMLImageElement;
+const victoryRibbonText = document.getElementById('victory-ribbon-text')!;
 const dialogTitle = document.getElementById('dialog-title')!;
 const dialogBody = document.getElementById('dialog-body')!;
 const dogPicker = document.getElementById('dog-picker')!;
+const levelProgressPanel = document.getElementById('level-progress-panel')!;
+const progressDogImg = document.getElementById('progress-dog-img') as HTMLImageElement;
+const progressDogName = document.getElementById('progress-dog-name')!;
+const progressStarTotal = document.getElementById('progress-star-total')!;
+const levelProgressGrid = document.getElementById('level-progress-grid')!;
 const dialogStats = document.getElementById('dialog-stats')!;
 const statScore = document.getElementById('stat-score')!;
 const statTime = document.getElementById('stat-time')!;
@@ -49,6 +64,7 @@ const victoryBoardTitle = document.getElementById('victory-board-title')!;
 const victoryScoreboardBody = document.getElementById('victory-scoreboard-body')!;
 const dialogPrimary = document.getElementById('dialog-primary') as HTMLButtonElement;
 const dialogSecondary = document.getElementById('dialog-secondary') as HTMLButtonElement;
+const dialogTertiary = document.getElementById('dialog-tertiary') as HTMLButtonElement;
 
 const scoreboardDialog = document.getElementById('scoreboard-dialog') as HTMLDialogElement;
 const scoreboardLevelTabs = document.getElementById('scoreboard-level-tabs')!;
@@ -195,9 +211,43 @@ let flockGroup: THREE.Group | null = null;
 
 let isPlaying = false;
 let isDyingAnim = false;
+let dogLockedForRun = false;
+let autopilotEnabled = false;
+const autopilot = new HerdingAutopilot();
 let dogFollowsMouse = true;
 let elapsedSec = 0;
 let nextBaaTime = 4.5;
+let nextWhistleTime = 0;
+
+function setAutopilot(active: boolean): void {
+  const next = active && isDebugLevelSwitcherEnabled();
+  autopilotEnabled = next;
+  autopilot.reset();
+  btnAutopilot.setAttribute('aria-pressed', String(next));
+  btnAutopilot.classList.toggle('is-active', next);
+  if (next) {
+    if (isPlaying && dog.kennelState !== 'active') {
+      dog.wakeUp();
+    }
+    dog.setPaused(false);
+    btnDogToggle.classList.remove('is-paused');
+    container.style.cursor = 'default';
+    hudDogName.textContent = `${dog.breed.name} (Auto)`;
+    sound.playWhistle('start');
+    nextWhistleTime = clock.elapsedTime + 4.5 + Math.random() * 4.5;
+  } else {
+    setDogTracking(dogFollowsMouse);
+  }
+}
+
+function startLevelPlay(levelIdx: number): void {
+  if (dialog.open) dialog.close();
+  loadLevel(levelIdx);
+  setDogTracking(true);
+  isPlaying = true;
+  setGameplayOrientation(true);
+  sound.startMusic();
+}
 
 function setDogTracking(active: boolean): void {
   dogFollowsMouse = active;
@@ -232,6 +282,7 @@ function loadLevel(index: number): void {
   enclosureWalls = built.walls;
   levelJumpableFences = built.jumpableFences;
   activeWalls = [...staticEnv.staticWalls, ...built.jumpableFences, ...built.walls];
+  autopilot.rebuildForLevel(currentLevel.enclosures, activeWalls, enclosureWalls, staticEnv.obstacles);
   sunLight.color.set(currentLevel.sunTint);
 
   flockGroup = new THREE.Group();
@@ -381,16 +432,176 @@ function setGameplayOrientation(active: boolean): void {
   scheduleResizeSync();
 }
 
-function showIntroDialog(): void {
+const STORAGE_STARS_KEY = 'iherd_level_stars_v1';
+
+function loadLevelStars(): Record<number, number> {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_STARS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: Record<number, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const lvl = Number(k);
+      const stars = Number(v);
+      if (Number.isFinite(lvl) && Number.isFinite(stars)) {
+        out[lvl] = Math.max(0, Math.min(3, Math.round(stars)));
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveLevelStar(level: number, stars: number): void {
+  try {
+    const current = loadLevelStars();
+    const clamped = Math.max(0, Math.min(3, Math.round(stars)));
+    if ((current[level] ?? 0) >= clamped) return;
+    current[level] = clamped;
+    window.localStorage.setItem(STORAGE_STARS_KEY, JSON.stringify(current));
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+}
+
+function renderVictoryStars(earned: number): void {
+  victoryStars.innerHTML = '';
+  for (let i = 0; i < 3; i++) {
+    const isEarned = i < earned;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 64 64');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.classList.add('ctr-star');
+    if (i === 1) svg.classList.add('ctr-star--center');
+    if (isEarned) {
+      svg.classList.add('is-earned');
+      svg.style.setProperty('--star-delay', `${i * 110}ms`);
+    }
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute(
+      'd',
+      'M32 4 L40.5 21.5 L59.8 24.2 L45.8 37.8 L49.2 57 L32 47.9 L14.8 57 L18.2 37.8 L4.2 24.2 L23.5 21.5 Z',
+    );
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+    victoryStars.appendChild(svg);
+  }
+}
+
+let levelProgressReturnToVictory = false;
+
+function showLevelProgressDialog(returnToVictory: boolean): void {
+  levelProgressReturnToVictory = returnToVictory;
   isPlaying = false;
   setGameplayOrientation(false);
-  sound.stopMusic();
-  dialogBadge.textContent = 'iHerd™';
+  dialogCard.classList.remove('dialog-card--victory');
+  dialogCard.classList.add('dialog-card--progress');
+  dialogBadge.hidden = true;
+  victoryHero.hidden = true;
+  dogPicker.hidden = true;
+  dialogStats.hidden = true;
+  scoreSubmitForm.hidden = true;
+  scoreSavedMsg.hidden = true;
+  victoryScoreboard.hidden = true;
+  levelProgressPanel.hidden = false;
+
+  dialogTitle.textContent = 'Level Progress';
+  dialogBody.textContent = 'Your journey across the pastures. Pass each level to unlock the next!';
+
+  progressDogImg.src = dog.breed.imageUrl.replace('.jpg', '-cutout.png');
+  progressDogImg.alt = dog.breed.name;
+  progressDogName.textContent = dog.breed.name;
+
+  const starsMap = loadLevelStars();
+  let totalEarned = 0;
+  for (const lvl of LEVELS) {
+    totalEarned += starsMap[lvl.level] ?? 0;
+  }
+  progressStarTotal.textContent = `★ ${totalEarned} / ${LEVELS.length * 3}`;
+
+  const canSwitchLevels = isDebugLevelSwitcherEnabled();
+  levelProgressGrid.innerHTML = '';
+  LEVELS.forEach((lvl, idx) => {
+    const earned = starsMap[lvl.level] ?? 0;
+    const isPassed = earned > 0;
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'ctr-level-tile';
+
+    if (!isPassed) {
+      tile.classList.add('ctr-level-tile--locked');
+      tile.disabled = true;
+      tile.setAttribute('aria-label', `Level ${lvl.level}: ${lvl.title}, locked`);
+    } else {
+      if (earned === 3) tile.classList.add('ctr-level-tile--mastered');
+      if (!canSwitchLevels) {
+        tile.classList.add('ctr-level-tile--readonly');
+        tile.disabled = true;
+      }
+      tile.setAttribute('aria-label', `Level ${lvl.level}: ${lvl.title}, ${earned} of 3 stars`);
+    }
+
+    const num = document.createElement('span');
+    num.className = 'ctr-level-tile__num';
+    num.textContent = String(lvl.level);
+    tile.appendChild(num);
+
+    const starsRow = document.createElement('span');
+    starsRow.className = 'ctr-level-tile__stars';
+    starsRow.setAttribute('aria-hidden', 'true');
+    for (let s = 0; s < 3; s++) {
+      const st = document.createElement('span');
+      st.className = `ctr-mini-star${s < earned ? ' is-earned' : ''}`;
+      st.textContent = '★';
+      starsRow.appendChild(st);
+    }
+    tile.appendChild(starsRow);
+
+    if (isPassed && canSwitchLevels) {
+      tile.addEventListener('click', () => {
+        startLevelPlay(idx);
+      });
+    }
+
+    levelProgressGrid.appendChild(tile);
+  });
+
+  dialogPrimary.textContent = returnToVictory ? 'Back' : 'Close';
+  dialogPrimary.onclick = () => {
+    if (returnToVictory) {
+      showVictoryDialog();
+    } else {
+      dialog.close();
+      showIntroDialog();
+    }
+  };
+  dialogSecondary.hidden = true;
+  dialogTertiary.hidden = true;
+
+  if (!dialog.open) dialog.showModal();
+}
+
+function showIntroDialog(): void {
+  isPlaying = false;
+  setAutopilot(false);
+  setGameplayOrientation(false);
+  sound.stopAll();
+  dialogCard.classList.remove('dialog-card--victory', 'dialog-card--progress');
+  dialogBadge.hidden = true;
+  victoryHero.hidden = true;
+  levelProgressPanel.hidden = true;
   dialogTitle.textContent = `Level ${currentLevel.level}: ${currentLevel.title}`;
-  dialogBody.textContent =
-    'Choose your sheepdog below, then guide it with the mouse to herd every sheep into the enclosed pen.';
-  dogPicker.hidden = false;
-  renderDogPicker();
+  if (!dogLockedForRun) {
+    dialogBody.textContent =
+      'Choose your sheepdog below, then guide it with the mouse to herd every sheep into the enclosed pen.';
+    dogPicker.hidden = false;
+    renderDogPicker();
+  } else {
+    dialogBody.textContent =
+      'Guide your sheepdog with the mouse to herd every sheep into the enclosed pen.';
+    dogPicker.hidden = true;
+  }
   dialogStats.hidden = true;
   scoreSubmitForm.hidden = true;
   scoreSavedMsg.hidden = true;
@@ -398,10 +609,13 @@ function showIntroDialog(): void {
   dialogPrimary.textContent = 'Start Herding';
   dialogPrimary.onclick = () => {
     sound.unlock();
-    const chosen = DOG_BREEDS[selectedBreedIdx];
-    dog.applyBreed(chosen);
-    hudDogImg.src = chosen.imageUrl.replace('.jpg', '-cutout.png');
-    hudDogName.textContent = chosen.name;
+    if (!dogLockedForRun) {
+      const chosen = DOG_BREEDS[selectedBreedIdx];
+      dog.applyBreed(chosen);
+      hudDogImg.src = chosen.imageUrl.replace('.jpg', '-cutout.png');
+      hudDogName.textContent = chosen.name;
+      dogLockedForRun = true;
+    }
     dialog.close();
     setDogTracking(true);
     isPlaying = true;
@@ -414,37 +628,40 @@ function showIntroDialog(): void {
     void renderStandaloneScoreboard(currentLevel.level);
     if (!scoreboardDialog.open) scoreboardDialog.showModal();
   };
+  dialogTertiary.hidden = true;
   if (!dialog.open) dialog.showModal();
 }
 
 function showGameOverDialog(): void {
   isPlaying = false;
+  setAutopilot(false);
   setGameplayOrientation(false);
-  sound.stopMusic();
+  sound.stopAll();
   setDogTracking(false);
+  dialogCard.classList.remove('dialog-card--victory', 'dialog-card--progress');
+  victoryHero.hidden = true;
+  levelProgressPanel.hidden = true;
   dogPicker.hidden = true;
   dialogStats.hidden = true;
   scoreSubmitForm.hidden = true;
   scoreSavedMsg.hidden = true;
   victoryScoreboard.hidden = true;
+  dialogTertiary.hidden = true;
 
+  dialogBadge.hidden = false;
   dialogBadge.textContent = 'Game Over';
   dialogTitle.textContent = 'Watch Out for the Tractor!';
   dialogBody.textContent = `${dog.breed.name} got caught in the tractor's path on the dirt road. Stay clear when it drives by!`;
 
   dialogPrimary.textContent = 'Try Again';
   dialogPrimary.onclick = () => {
-    dialog.close();
-    loadLevel(currentLevelIdx);
-    setDogTracking(true);
-    isPlaying = true;
-    setGameplayOrientation(true);
-    sound.startMusic();
+    startLevelPlay(currentLevelIdx);
   };
 
   dialogSecondary.hidden = false;
   dialogSecondary.textContent = 'Main Menu';
   dialogSecondary.onclick = () => {
+    dogLockedForRun = false;
     dialog.close();
     loadLevel(0);
     showIntroDialog();
@@ -455,18 +672,32 @@ function showGameOverDialog(): void {
 
 function showVictoryDialog(): void {
   isPlaying = false;
+  setAutopilot(false);
   setGameplayOrientation(false);
   sound.stopMusic();
   dogPicker.hidden = true;
+  levelProgressPanel.hidden = true;
   sound.playVictory();
 
-  const stars = elapsedSec <= currentLevel.parTimeSec ? '★★★' : elapsedSec <= currentLevel.parTimeSec * 1.45 ? '★★☆' : '★☆☆';
+  const starCount = elapsedSec <= currentLevel.parTimeSec ? 3 : elapsedSec <= currentLevel.parTimeSec * 1.45 ? 2 : 1;
+  const stars = starCount === 3 ? '★★★' : starCount === 2 ? '★★☆' : '★☆☆';
+  saveLevelStar(currentLevel.level, starCount);
+
   const hasNext = currentLevelIdx < LEVELS.length - 1;
   lastCompletedScore = calculateLevelScore(elapsedSec, currentLevel.parTimeSec, flock.length);
   lastCompletedTimeSec = elapsedSec;
 
-  dialogBadge.textContent = hasNext ? 'Level Complete!' : 'All Pastures Cleared!';
-  dialogTitle.textContent = `${currentLevel.title} Complete`;
+  dialogCard.classList.remove('dialog-card--progress');
+  dialogCard.classList.add('dialog-card--victory');
+  dialogBadge.hidden = true;
+  victoryHero.hidden = false;
+  victoryDogImg.src = dog.breed.imageUrl.replace('.jpg', '-cutout.png');
+  victoryDogImg.alt = dog.breed.name;
+  victoryRibbonText.textContent =
+    starCount === 3 ? 'Excellent!' : starCount === 2 ? 'Great Job!' : 'Level Completed!';
+  renderVictoryStars(starCount);
+
+  dialogTitle.textContent = `${currentLevel.title}`;
   dialogBody.textContent = hasNext
     ? 'Every sheep is safely inside the enclosure. Ready for the next pasture?'
     : 'Master sheepdog! You herded every flock across all pastures.';
@@ -485,17 +716,26 @@ function showVictoryDialog(): void {
 
   dialogPrimary.textContent = hasNext ? 'Next Level' : 'Play From Level 1';
   dialogPrimary.onclick = () => {
-    dialog.close();
-    loadLevel(hasNext ? currentLevelIdx + 1 : 0);
-    showIntroDialog();
+    if (hasNext) {
+      startLevelPlay(currentLevelIdx + 1);
+    } else {
+      dogLockedForRun = false;
+      dialog.close();
+      loadLevel(0);
+      showIntroDialog();
+    }
   };
 
   dialogSecondary.hidden = false;
-  dialogSecondary.textContent = 'Replay';
+  dialogSecondary.textContent = '↻ Replay';
   dialogSecondary.onclick = () => {
-    dialog.close();
-    loadLevel(currentLevelIdx);
-    showIntroDialog();
+    startLevelPlay(currentLevelIdx);
+  };
+
+  dialogTertiary.hidden = false;
+  dialogTertiary.textContent = '▦ Levels';
+  dialogTertiary.onclick = () => {
+    showLevelProgressDialog(true);
   };
 
   if (!dialog.open) dialog.showModal();
@@ -529,7 +769,7 @@ function handleBark(): void {
   sound.unlock();
   if (!isPlaying) return;
   if (dog.triggerBark()) {
-    sound.playBark();
+    sound.playBark(dog.breed.barkPitch, dog.breed.barkVolume);
   }
 }
 
@@ -554,8 +794,14 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
     e.preventDefault();
     handleBark();
-  } else if (e.code === 'Escape' && isPlaying) {
-    setDogTracking(false);
+  } else if (e.code === 'Escape') {
+    if (levelMenu.dataset.open === 'true') {
+      e.preventDefault();
+      closeLevelMenu();
+      btnLevelPicker.focus();
+    } else if (isPlaying) {
+      setDogTracking(false);
+    }
   }
 });
 
@@ -607,7 +853,7 @@ btnSound.addEventListener('click', (e) => {
   e.stopPropagation();
   const isOpen = !soundMenu.hidden;
   soundMenu.hidden = isOpen;
-  levelMenu.hidden = true;
+  closeLevelMenu();
   btnSound.setAttribute('aria-expanded', String(!isOpen));
   container.style.cursor = !isOpen || !dogFollowsMouse ? 'default' : 'none';
   syncSoundUI();
@@ -637,7 +883,78 @@ optMuteAll.addEventListener('click', (e) => {
   syncSoundUI();
 });
 
-// Debug Level Switcher Menu
+// Origin-Aware Debug Level Switcher Menu
+let levelMenuCloseTimer: number | null = null;
+
+function applyBuildModeUI(): void {
+  const debugEnabled = isDebugLevelSwitcherEnabled();
+  btnAutopilot.hidden = !debugEnabled;
+  if (!debugEnabled) {
+    if (autopilotEnabled) setAutopilot(false);
+    closeLevelMenu();
+    btnLevelPicker.disabled = true;
+    btnLevelPicker.classList.remove('hud-pill--btn');
+    btnLevelPicker.removeAttribute('title');
+    btnLevelPicker.setAttribute('aria-expanded', 'false');
+    levelCaret.hidden = true;
+  } else {
+    btnLevelPicker.disabled = false;
+    btnLevelPicker.classList.add('hud-pill--btn');
+    btnLevelPicker.title = 'Jump to level (debug)';
+    levelCaret.hidden = false;
+  }
+}
+
+btnAutopilot.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!isDebugLevelSwitcherEnabled()) return;
+  sound.unlock();
+  setAutopilot(!autopilotEnabled);
+});
+
+function openLevelMenu(): void {
+  if (!isDebugLevelSwitcherEnabled()) return;
+  if (levelMenuCloseTimer !== null) {
+    window.clearTimeout(levelMenuCloseTimer);
+    levelMenuCloseTimer = null;
+  }
+  soundMenu.hidden = true;
+  btnSound.setAttribute('aria-expanded', 'false');
+  levelMenu.hidden = false;
+  levelMenu.dataset.open = 'false';
+  positionOriginAwareMenu(btnLevelPicker, levelMenu);
+  btnLevelPicker.setAttribute('aria-expanded', 'true');
+  container.style.cursor = 'default';
+  window.requestAnimationFrame(() => {
+    if (!levelMenu.hidden) {
+      levelMenu.dataset.open = 'true';
+    }
+  });
+}
+
+function closeLevelMenu(): void {
+  if (levelMenu.hidden && levelMenu.dataset.open !== 'true') return;
+  levelMenu.dataset.open = 'false';
+  btnLevelPicker.setAttribute('aria-expanded', 'false');
+  if (dogFollowsMouse && soundMenu.hidden) {
+    container.style.cursor = 'none';
+  }
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion) {
+    levelMenu.hidden = true;
+    return;
+  }
+  if (levelMenuCloseTimer !== null) {
+    window.clearTimeout(levelMenuCloseTimer);
+  }
+  levelMenuCloseTimer = window.setTimeout(() => {
+    levelMenuCloseTimer = null;
+    if (levelMenu.dataset.open !== 'true') {
+      levelMenu.hidden = true;
+    }
+  }, 190);
+}
+
 LEVELS.forEach((lvl, idx) => {
   const item = document.createElement('button');
   item.type = 'button';
@@ -645,7 +962,7 @@ LEVELS.forEach((lvl, idx) => {
   item.textContent = `Level ${lvl.level}: ${lvl.title} (${lvl.sheepCount})`;
   item.addEventListener('click', (e) => {
     e.stopPropagation();
-    levelMenu.hidden = true;
+    closeLevelMenu();
     loadLevel(idx);
     setDogTracking(true);
     isPlaying = true;
@@ -657,11 +974,39 @@ LEVELS.forEach((lvl, idx) => {
 
 btnLevelPicker.addEventListener('click', (e) => {
   e.stopPropagation();
-  const willOpen = levelMenu.hidden;
-  levelMenu.hidden = !willOpen;
-  soundMenu.hidden = true;
-  container.style.cursor = willOpen || !dogFollowsMouse ? 'default' : 'none';
+  if (!isDebugLevelSwitcherEnabled()) return;
+  if (levelMenu.dataset.open === 'true') {
+    closeLevelMenu();
+  } else {
+    openLevelMenu();
+  }
 });
+
+applyBuildModeUI();
+
+if (IS_DEV_BUILD) {
+  const devToggle = document.createElement('button');
+  devToggle.id = 'btn-dev-mode';
+  devToggle.type = 'button';
+  devToggle.className = 'dev-mode-toggle';
+  const syncDevToggle = (): void => {
+    const prod = isProdMode();
+    devToggle.classList.toggle('is-prod', prod);
+    devToggle.textContent = prod ? '🚀 Prod Preview' : '🛠️ Debug';
+    devToggle.title = 'Toggle between Debug mode and Production-ready preview (dev builds only)';
+  };
+  syncDevToggle();
+  devToggle.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleProdPreview();
+    syncDevToggle();
+    applyBuildModeUI();
+    if (dialog.open && !levelProgressPanel.hidden) {
+      showLevelProgressDialog(levelProgressReturnToVictory);
+    }
+  });
+  document.body.appendChild(devToggle);
+}
 
 window.addEventListener('click', (e) => {
   if (!soundMenu.hidden && !(e.target as HTMLElement).closest('.sound-menu-wrap')) {
@@ -669,9 +1014,8 @@ window.addEventListener('click', (e) => {
     btnSound.setAttribute('aria-expanded', 'false');
     if (dogFollowsMouse) container.style.cursor = 'none';
   }
-  if (!levelMenu.hidden && !(e.target as HTMLElement).closest('.sound-menu-wrap')) {
-    levelMenu.hidden = true;
-    if (dogFollowsMouse) container.style.cursor = 'none';
+  if (levelMenu.dataset.open === 'true' && !(e.target as HTMLElement).closest('.sound-menu-wrap')) {
+    closeLevelMenu();
   }
 });
 
@@ -700,8 +1044,15 @@ function showSplashScreen(): void {
 
 btnExit.addEventListener('click', () => {
   isPlaying = false;
+  isDyingAnim = false;
+  dogLockedForRun = false;
+  setAutopilot(false);
   setGameplayOrientation(false);
-  sound.stopMusic();
+  closeLevelMenu();
+  soundMenu.hidden = true;
+  btnSound.setAttribute('aria-expanded', 'false');
+  if (scoreboardDialog.open) scoreboardDialog.close();
+  sound.stopAll();
   setDogTracking(false);
   loadLevel(0);
   showSplashScreen();
@@ -751,6 +1102,7 @@ scheduleResizeSync();
 loadLevel(0);
 
 export function openMainMenu(): void {
+  dogLockedForRun = false;
   sound.unlock();
   showIntroDialog();
 }
@@ -775,8 +1127,16 @@ function animate(): void {
     elapsedSec += dt;
     hudTime.textContent = formatTime(elapsedSec);
 
-    const dogTarget = dogFollowsMouse ? mouseTarget : dog.pos;
-    dog.update(dt, dogTarget, enclosureWalls, levelJumpableFences, staticEnv.obstacles);
+    if (autopilotEnabled) {
+      const cmd = autopilot.update(dt, flock, dog, staticEnv.tractorPos);
+      dog.update(dt, cmd.target, enclosureWalls, levelJumpableFences, staticEnv.obstacles);
+      if (cmd.shouldBark) {
+        handleBark();
+      }
+    } else {
+      const dogTarget = dogFollowsMouse ? mouseTarget : dog.pos;
+      dog.update(dt, dogTarget, enclosureWalls, levelJumpableFences, staticEnv.obstacles);
+    }
 
     const herded = updateFlock(
       flock,
@@ -807,6 +1167,12 @@ function animate(): void {
     if (totalTime >= nextBaaTime) {
       nextBaaTime = totalTime + 6.5 + Math.random() * 7.5;
       sound.playBaa();
+    }
+
+    // Faint farmer whistle commands periodically while autopilot is active
+    if (autopilotEnabled && totalTime >= nextWhistleTime) {
+      nextWhistleTime = totalTime + 4.5 + Math.random() * 5.0;
+      sound.playWhistle('command');
     }
 
     if (herded === flock.length && flock.length > 0) {

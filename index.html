@@ -95,12 +95,19 @@
     <!-- Floating HUD -->
     <header class="hud-bar" aria-label="Game status">
       <div class="sound-menu-wrap">
-        <button id="btn-level-picker" class="hud-pill hud-pill--btn" type="button" title="Jump to level (debug)">
+        <button
+          id="btn-level-picker"
+          class="hud-pill hud-pill--btn"
+          type="button"
+          title="Jump to level (debug)"
+          aria-expanded="false"
+          aria-controls="level-menu"
+        >
           <span class="hud-label">Level</span>
           <strong id="hud-level">1</strong>
           <span class="hud-caret">▾</span>
         </button>
-        <div id="level-menu" class="sound-menu" hidden></div>
+        <div id="level-menu" class="sound-menu origin-menu" hidden></div>
       </div>
       <div class="hud-pill hud-pill--primary">
         <span class="hud-label">Herded</span>
@@ -111,6 +118,22 @@
         <strong id="hud-time">0:00</strong>
       </div>
       <div class="hud-actions">
+        <button
+          id="btn-autopilot"
+          class="icon-btn icon-btn--autopilot"
+          type="button"
+          title="Autopilot Dog Whistle (debug)"
+          aria-label="Toggle dog autopilot"
+          aria-pressed="false"
+          hidden
+        >
+          <svg class="whistle-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 10h11a5 5 0 1 1-4.2 7.7L7 15H3a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1Z" fill="currentColor" fill-opacity="0.18" />
+            <path d="M9 10V7.5" />
+            <circle cx="14.5" cy="14" r="1.4" fill="currentColor" stroke="none" />
+            <path d="M18.5 6.5l1.5-1.5M20.5 9.5h2" />
+          </svg>
+        </button>
         <div class="sound-menu-wrap">
           <button id="btn-sound" class="icon-btn" type="button" title="Audio settings" aria-label="Audio settings" aria-expanded="false">
             🔊
@@ -149,12 +172,31 @@
     <dialog id="game-dialog" class="game-dialog" aria-labelledby="dialog-title">
       <div class="dialog-card">
         <div id="dialog-badge" class="dialog-badge">iHerd™</div>
+        <div id="victory-hero" class="ctr-victory-hero" hidden>
+          <div id="victory-stars" class="ctr-stars" aria-label="Star rating"></div>
+          <div class="ctr-medallion">
+            <img id="victory-dog-img" class="ctr-medallion__dog" src="./dogs/chocolate-collie-cutout.png" alt="" />
+          </div>
+          <div class="ctr-victory-ribbon">
+            <span id="victory-ribbon-text">Excellent!</span>
+          </div>
+        </div>
         <h1 id="dialog-title">Herd the Flock Home</h1>
         <p id="dialog-body">
           Guide your sheepdog with the mouse to steer every sheep into the enclosed pen.
           Click or press Space to bark and push stubborn sheep forward.
         </p>
         <div id="dog-picker" class="dog-picker" role="radiogroup" aria-label="Choose your sheepdog"></div>
+        <div id="level-progress-panel" class="ctr-progress-panel" hidden>
+          <div class="ctr-progress-header">
+            <div class="ctr-progress-dog">
+              <img id="progress-dog-img" class="ctr-progress-dog__img" src="./dogs/chocolate-collie-cutout.png" alt="" />
+              <span id="progress-dog-name" class="ctr-progress-dog__name">Hive</span>
+            </div>
+            <span id="progress-star-total" class="ctr-star-counter">★ 0 / 15</span>
+          </div>
+          <div id="level-progress-grid" class="ctr-level-grid"></div>
+        </div>
         <div id="dialog-stats" class="dialog-stats" hidden>
           <div class="stat">
             <span class="stat-label">Score</span>
@@ -210,6 +252,7 @@
         <div class="dialog-actions">
           <button id="dialog-primary" class="btn-primary" type="button">Start Herding</button>
           <button id="dialog-secondary" class="btn-secondary" type="button" hidden>Replay Level</button>
+          <button id="dialog-tertiary" class="btn-secondary" type="button" hidden>Levels</button>
         </div>
       </div>
     </dialog>

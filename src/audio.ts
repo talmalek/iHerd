@@ -4,6 +4,7 @@ export class SoundManager {
   private readonly barkAudio: HTMLAudioElement;
   private readonly baaAudios: HTMLAudioElement[];
   private lastBaaIdx = -1;
+  private lastWhistleIdx = -1;
 
   // Seamless looping soundtrack state (Web Audio API gapless loop + HTMLAudio fallback)
   private musicBuffer: AudioBuffer | null = null;
@@ -116,6 +117,19 @@ export class SoundManager {
     }
   }
 
+  public stopAll(): void {
+    this.stopMusic();
+    this.barkAudio.pause();
+    this.barkAudio.currentTime = 0;
+    for (const clip of this.baaAudios) {
+      clip.pause();
+      clip.currentTime = 0;
+    }
+    if (this.ctx && this.ctx.state === 'running') {
+      void this.ctx.suspend().catch(() => {});
+    }
+  }
+
   public unlock(): void {
     if (!this.enabled) return;
     // Unlock HTML5 sheep audio clips during user gesture
@@ -169,8 +183,11 @@ export class SoundManager {
     }
   }
 
-  public playBark(): void {
+  public playBark(pitch = 1.0, volume = 1.0): void {
     if (!this.sfxEnabled) return;
+    const clampedVol = Math.max(0, Math.min(1, volume));
+    this.barkAudio.playbackRate = pitch;
+    this.barkAudio.volume = clampedVol;
     this.barkAudio.currentTime = 0;
     void this.barkAudio.play().catch(() => {
       this.withContext((ctx) => {
@@ -178,9 +195,9 @@ export class SoundManager {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(240, t0);
-        osc.frequency.exponentialRampToValueAtTime(110, t0 + 0.14);
-        gain.gain.setValueAtTime(0.6, t0);
+        osc.frequency.setValueAtTime(240 * pitch, t0);
+        osc.frequency.exponentialRampToValueAtTime(110 * pitch, t0 + 0.14);
+        gain.gain.setValueAtTime(0.6 * clampedVol, t0);
         gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.15);
         osc.connect(gain);
         gain.connect(ctx.destination);
@@ -221,6 +238,68 @@ export class SoundManager {
         osc.start(now + i * 0.06);
         osc.stop(now + i * 0.06 + 0.3);
       });
+    });
+  }
+
+  public playWhistle(kind: 'start' | 'command' = 'command'): void {
+    if (!this.sfxEnabled) return;
+    this.withContext((ctx) => {
+      const now = ctx.currentTime;
+      const playTone = (startAt: number, dur: number, f0: number, f1: number, peak: number): void => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f0, startAt);
+        osc.frequency.exponentialRampToValueAtTime(f1, startAt + dur);
+        gain.gain.setValueAtTime(0.0005, startAt);
+        gain.gain.linearRampToValueAtTime(peak, startAt + Math.min(0.035, dur * 0.2));
+        gain.gain.setValueAtTime(peak * 0.9, startAt + dur * 0.72);
+        gain.gain.exponentialRampToValueAtTime(0.0005, startAt + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(startAt);
+        osc.stop(startAt + dur + 0.02);
+
+        if (this.noiseBuffer) {
+          const breath = ctx.createBufferSource();
+          breath.buffer = this.noiseBuffer;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime((f0 + f1) * 0.5, startAt);
+          filter.Q.setValueAtTime(10, startAt);
+          const nGain = ctx.createGain();
+          nGain.gain.setValueAtTime(0.0003, startAt);
+          nGain.gain.linearRampToValueAtTime(peak * 0.28, startAt + Math.min(0.03, dur * 0.2));
+          nGain.gain.exponentialRampToValueAtTime(0.0003, startAt + dur);
+          breath.connect(filter);
+          filter.connect(nGain);
+          nGain.connect(ctx.destination);
+          breath.start(startAt);
+          breath.stop(startAt + dur + 0.02);
+        }
+      };
+
+      if (kind === 'start') {
+        playTone(now, 0.14, 1750, 2080, 0.095);
+        playTone(now + 0.16, 0.18, 2020, 2380, 0.11);
+        return;
+      }
+
+      let idx = Math.floor(Math.random() * 3);
+      if (idx === this.lastWhistleIdx) idx = (idx + 1) % 3;
+      this.lastWhistleIdx = idx;
+
+      if (idx === 0) {
+        // Rising "come-by" call
+        playTone(now, 0.34, 1680, 2280, 0.085);
+      } else if (idx === 1) {
+        // Falling "away" call
+        playTone(now, 0.32, 2250, 1620, 0.08);
+      } else {
+        // Double chirp "walk-on" call
+        playTone(now, 0.13, 1940, 2180, 0.08);
+        playTone(now + 0.19, 0.16, 1980, 2240, 0.085);
+      }
     });
   }
 
