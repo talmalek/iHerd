@@ -26,17 +26,18 @@ A 3D miniature-diorama sheep herding game built with **Three.js**, **TypeScript*
   - **Per-Level IndexedDB Scoreboard** displaying the **Top 5** herders per level (Name, Time, and Score; up to 10-character names; `localStorage` fallback).
 - **Unified Visible Field Boundaries**: Dog and sheep share identical viewport-safe pasture limits (`21.5 × 14.0`) with a clear corridor east of the pond.
 - **Living 3D Diorama**: Rolling hills, koi pond, rotating windmills, rustic dog kennel (double-click to send your dog to sleep!), vintage farmer tractor with hay trailer and exhaust smoke, and sporadic flying birds.
-- **Gameplay-Only Audio**: Seamless gapless Web Audio soundtrack (`iherd-music.mp3`), per-dog pitched/scaled bark audio, ambient sheep bleating, and immediate `stopAll()` shutdown when exiting to menus.
+- **Dog Whistle Autopilot** (`src/autopilot.ts`): Available to all players via the HUD whistle icon—zero-AI deterministic Dijkstra flow-field + throttled `6.6 Hz` A* with fence-unpinning wall-peel logic and faint synthesized farmer whistle calls. Click to toggle on/off (mouse moves do not override it).
+- **Gameplay-Only Audio**: Seamless gapless Web Audio soundtrack (`iherd-music.mp3`), per-dog pitched/scaled bark audio, ambient sheep bleating, faint farmer whistle calls in autopilot mode, and immediate `stopAll()` shutdown when exiting to menus.
 - **Debug-Only Tooling (`DEV` builds only)**:
   - Bottom-right `🛠️ Debug` / `🚀 Prod Preview` live toggle (`?mode=prod` / `?mode=dev`), stripped completely from production builds.
   - Origin-aware **Level** dropdown switcher (single-line rows, viewport-edge flipping).
-  - **Dog Whistle Autopilot** (`src/autopilot.ts`): zero-AI deterministic Dijkstra flow-field + throttled `6.6 Hz` A* with fence-unpinning wall-peel logic and faint synthesized farmer whistle calls.
 - **Responsive Desktop & Mobile Support**: Menus adapt freely to portrait or landscape; active gameplay locks mobile portrait viewports to `90°` / `270°` gyro-aware landscape.
 
 ## Controls
 - **Mouse**: Guide your sheepdog across the pasture.
 - **Click / `Space`**: Directional Bark & Dash (pushes sheep ahead of the dog's head).
 - **`Esc`**: Pause tracking (dog sits and waits; click the top-left dog avatar to resume).
+- **Dog Whistle Icon**: Toggle autopilot herding on/off.
 - **Double-Click Kennel**: Easter egg — sends the dog into its kennel to sleep until you click outside.
 
 ## Local Development

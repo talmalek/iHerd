@@ -41,18 +41,19 @@
 
 ## 6. Build Modes, Debug Tooling & Zero-AI Autopilot
 
-- **Production Builds (`import.meta.env.PROD`)**:
-  - `src/config.ts` forces `isProdMode() === true` and `isDebugLevelSwitcherEnabled() === false`.
-  - The Dev/Prod toggle (`🛠️ Debug` / `🚀 Prod Preview`) is dead-code eliminated by Vite/Rollup.
-  - The HUD `Level` pill is static (no caret, no dropdown) and `#btn-autopilot` stays hidden.
-- **Development Builds (`import.meta.env.DEV`)**:
-  - Bottom-right `🛠️ Debug` / `🚀 Prod Preview` toggle (or `?mode=prod` / `?mode=dev` query override) switches live between full debug tooling and production preview.
-  - Debug mode enables the origin-aware HUD Level switcher, clickable passed tiles in Level Progress, and the Dog Whistle autopilot button (`#btn-autopilot`).
-- **Deterministic Autopilot (`HerdingAutopilot` in [autopilot.ts](../src/autopilot.ts))**:
+- **Dog Whistle Autopilot (`HerdingAutopilot` in [autopilot.ts](../src/autopilot.ts)) — All Builds**:
+  - Available to all players via the HUD Dog Whistle icon (`#btn-autopilot`).
   - Zero AI/ML — pure 2D vector geometry on a `48 × 34` navigation grid.
   - Uses an 8-connected Dijkstra sheep flow field toward open enclosure gates, fence-unpinning wall-peel vectors, A* dog routing around walls/pond/obstacles, bounded perpendicular tractor dodging, anti-stall recovery, and aligned smart barking.
   - Throttled to `~6.6 Hz` (`0.15s` cached target, `stepDt` timers, `700` max A* expansions) to keep rendering smooth at 60 FPS.
   - Toggled explicitly via click on the whistle icon (no mouse-move override).
+- **Production Builds (`import.meta.env.PROD`)**:
+  - `src/config.ts` forces `isProdMode() === true` and `isDebugLevelSwitcherEnabled() === false`.
+  - The Dev/Prod toggle (`🛠️ Debug` / `🚀 Prod Preview`) is dead-code eliminated by Vite/Rollup.
+  - The HUD `Level` pill is static (no caret, no dropdown).
+- **Development Builds (`import.meta.env.DEV`)**:
+  - Bottom-right `🛠️ Debug` / `🚀 Prod Preview` toggle (or `?mode=prod` / `?mode=dev` query override) switches live between full debug tooling and production preview.
+  - Debug mode enables the origin-aware HUD Level switcher and clickable passed tiles in Level Progress.
 
 ## 7. Verification & Deployment
 - **Build Gate**: `npm run build` (`tsc && vite build`) must exit `0` with zero errors.

@@ -220,7 +220,7 @@ let nextBaaTime = 4.5;
 let nextWhistleTime = 0;
 
 function setAutopilot(active: boolean): void {
-  const next = active && isDebugLevelSwitcherEnabled();
+  const next = active;
   autopilotEnabled = next;
   autopilot.reset();
   btnAutopilot.setAttribute('aria-pressed', String(next));
@@ -888,9 +888,7 @@ let levelMenuCloseTimer: number | null = null;
 
 function applyBuildModeUI(): void {
   const debugEnabled = isDebugLevelSwitcherEnabled();
-  btnAutopilot.hidden = !debugEnabled;
   if (!debugEnabled) {
-    if (autopilotEnabled) setAutopilot(false);
     closeLevelMenu();
     btnLevelPicker.disabled = true;
     btnLevelPicker.classList.remove('hud-pill--btn');
@@ -907,7 +905,6 @@ function applyBuildModeUI(): void {
 
 btnAutopilot.addEventListener('click', (e) => {
   e.stopPropagation();
-  if (!isDebugLevelSwitcherEnabled()) return;
   sound.unlock();
   setAutopilot(!autopilotEnabled);
 });
